@@ -8,6 +8,9 @@ import postgres from "postgres";
 // `<post-title>-<platform>-slide-01.jpeg`, a single download
 // `<post-title>-<platform>.jpeg`, so a day of publishing doesn't fill
 // Downloads with `video (7).mp4`.
+// 2026-11-28: "All N" moved from a pill by the slide counter (top-right, never
+// used) into each slide's hover overlay, right after its own Download — the
+// button people were clicking slide by slide.
 
 test("a carousel downloads every slide, named after the post and numbered in post order", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
@@ -39,15 +42,24 @@ test("a carousel downloads every slide, named after the post and numbered in pos
     });
     await page.goto(`/starter-story/content/${id}`);
 
-    const all = page.getByRole("button", { name: "Download all 3 slides" });
-    await expect(all).toBeAttached({ timeout: 15_000 });
-    // Page at rest: the button is hidden until the carousel is hovered.
+    const first = page.locator(`img[src="/brands/matg.jpg"]`);
+    await expect(first).toBeVisible({ timeout: 15_000 });
+    // Page at rest: the overlay is hidden until a slide is hovered.
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT.replace(/\.png$/, "-rest.png") });
-    await page.locator(`img[src="/brands/matg.jpg"]`).hover();
+    await first.hover();
+    // Every slide's overlay carries it; the hovered slide's is the visible one.
+    const all = page.getByRole("button", { name: "Download all 3 slides" }).first();
+    const single = page.getByRole("button", { name: "Download image" }).first();
     await expect(all).toBeVisible();
-    await expect
-      .poll(() => page.locator(`img[src="/brands/matg.jpg"]`).evaluate((el) => (el as HTMLImageElement).naturalWidth))
-      .toBeGreaterThan(0);
+    await expect(single).toBeVisible();
+    // Beside the slide's own Download (same row, a step to the right), not
+    // across the carousel.
+    const [a, d] = [await all.boundingBox(), await single.boundingBox()];
+    expect(a && d).toBeTruthy();
+    expect(Math.abs(a!.y - d!.y)).toBeLessThan(6);
+    expect(a!.x - d!.x).toBeGreaterThan(0);
+    expect(a!.x - d!.x).toBeLessThan(90);
+    await expect.poll(() => first.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await page.waitForTimeout(400); // let the hover fade finish before the shot
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
 
@@ -63,12 +75,9 @@ test("a carousel downloads every slide, named after the post and numbered in pos
     ]);
 
     // One slide on its own carries the post's name too.
-    await page.locator(`img[src="/brands/matg.jpg"]`).hover();
-    const [single] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("button", { name: "Download image" }).first().click(),
-    ]);
-    expect(single.suggestedFilename()).toBe(`${stem}.jpeg`);
+    await first.hover();
+    const [one] = await Promise.all([page.waitForEvent("download"), single.click()]);
+    expect(one.suggestedFilename()).toBe(`${stem}.jpeg`);
     await expect.poll(async () => {
       const [r] = await sql`SELECT count(*)::int AS n FROM usage_events WHERE screen = 'media:download-all'`;
       return r.n as number;
