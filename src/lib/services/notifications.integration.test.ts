@@ -10,6 +10,7 @@ import { createTestProductionItem, createTestUser } from "@/test/factories";
 import {
   ASSIGNMENT_FOLD_WINDOW_MS,
   enqueueNotification,
+  notifyAssignedOnCreate,
 } from "./notifications";
 
 const enqueueMock = vi.mocked(enqueue);
@@ -118,5 +119,43 @@ describe("enqueueNotification — reports how the person was told", () => {
     const { editor, curator, item } = await setup();
     await assign(editor.id, item.id, curator.id);
     expect(await mention(editor.id, item.id, curator.id, true)).toBe("bell");
+  });
+});
+
+describe("notifyAssignedOnCreate — a post born assigned tells its editor", () => {
+  beforeEach(() => enqueueMock.mockClear());
+
+  it("writes the assigned bell row and queues the email", async () => {
+    const { editor, curator, item } = await setup();
+    const delivery = await notifyAssignedOnCreate({
+      editorUserId: editor.id,
+      actorUserId: curator.id,
+      contentItemId: item.id,
+      title: "t",
+    });
+    expect(delivery).toBe("email");
+    const rows = await db
+      .select({ kind: notifications.kind })
+      .from(notifications)
+      .where(and(eq(notifications.userId, editor.id), eq(notifications.contentItemId, item.id)));
+    expect(rows.map((r) => r.kind)).toEqual(["assigned"]);
+  });
+
+  it("then the curator's bare @mention sends no second email", async () => {
+    const { editor, curator, item } = await setup();
+    await notifyAssignedOnCreate({ editorUserId: editor.id, actorUserId: curator.id, contentItemId: item.id, title: "t" });
+    await mention(editor.id, item.id, curator.id, true);
+    expect(enqueueMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("self-assignment and no editor notify nobody", async () => {
+    const { curator, item } = await setup();
+    expect(
+      await notifyAssignedOnCreate({ editorUserId: curator.id, actorUserId: curator.id, contentItemId: item.id, title: "t" }),
+    ).toBe("none");
+    expect(
+      await notifyAssignedOnCreate({ editorUserId: null, actorUserId: curator.id, contentItemId: item.id, title: "t" }),
+    ).toBe("none");
+    expect(enqueueMock).not.toHaveBeenCalled();
   });
 });

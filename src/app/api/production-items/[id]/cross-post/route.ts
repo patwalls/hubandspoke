@@ -13,6 +13,7 @@ import { seedRepostContent } from "@/lib/services/repost-seed";
 import { forkEditorStateForCrossPost } from "@/lib/services/cross-post-editor-fork";
 import { stripDateOpenerWithLLM } from "@/lib/services/repost-text-cleanup";
 import { recordItemCreated } from "@/lib/services/item-created";
+import { notifyAssignedOnCreate } from "@/lib/services/notifications";
 import { checkRepostReadiness } from "@/lib/services/descript-derivative";
 import { enqueue } from "@/jobs/enqueue";
 import { generateUtmCampaign } from "@/lib/utm-campaign";
@@ -443,6 +444,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // on the new row's detail page if they want Underlord work done. The
   // legacy `descript-derivative-create` task still exists for in-queue
   // jobs predating commit `e61a6d9`; no live route enqueues it.
+
+  // A queue-driven create assigns someone on purpose: tell them (the PUT
+  // route's editor-change notice never runs for a post born assigned).
+  if (isQueueDriven) {
+    await notifyAssignedOnCreate({
+      editorUserId,
+      actorUserId: guard.session.user.id,
+      contentItemId: created.id,
+      title: source.title,
+    });
+  }
 
   // The new row lives on the source's brand (it only publishes to the target account).
   invalidateReportCaches({ brands: [source.brand] });

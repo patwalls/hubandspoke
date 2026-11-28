@@ -21,6 +21,7 @@ import { normalizeFormatForWrite } from "@/lib/services/format-validation";
 import { checkRepostReadiness } from "@/lib/services/descript-derivative";
 import { enqueue } from "@/jobs/enqueue";
 import type { PostType } from "@/lib/platform-field-schemas";
+import { notifyAssignedOnCreate } from "@/lib/services/notifications";
 
 // Platforms whose new repost rows get seeded with mirrored media + a v1
 // content_drafts row at creation time. Other platforms still create the
@@ -347,6 +348,16 @@ export async function POST(request: Request, context: RouteContext) {
   // source's MP4 mirrored via `seedRepostContent` and can invoke Underlord
   // explicitly from the new row's detail page if they want a fresh Descript
   // composition.
+
+  // An editor picked in the queue was assigned on purpose: tell them.
+  if (requestedEditorUserId) {
+    await notifyAssignedOnCreate({
+      editorUserId: requestedEditorUserId,
+      actorUserId,
+      contentItemId: created.id,
+      title: source.title,
+    });
+  }
 
   invalidateReportCaches({ brands: [source.brand] });
   return NextResponse.json({ id: created.id }, { status: 201 });

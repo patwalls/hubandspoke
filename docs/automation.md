@@ -2134,6 +2134,18 @@ Regression guard: `src/lib/services/underlord-auto-fire.regression.test.ts` grep
     `src/lib/assigned-notice.ts`. Why: the curator followed 68 of 75
     assignments in 30 days with a bare @-mention ~6 s later, after the
     assignment email had already gone.
+  - **A post created already assigned tells its editor (2026-11-28, build loop):**
+    `notifyAssignedOnCreate()` sends the same `assigned` notification from the
+    create routes that take an editor from the caller — `POST
+    /api/production-items/[id]/cross-post` (queue-driven: `assign` or
+    `editorUserId`), `…/repost` and `…/repurpose` (an `editorUserId` picked in
+    the queue). Those posts are born with `editor_user_id` set and never pass
+    through the PUT's editor-change notice: from 2026-11-20 (when the queue began
+    passing the editor on create) 11 of 11 cross-post assignments in 9 days
+    reached nobody and the curator pinged each editor with a bare @-mention.
+    Self-assignment is skipped; a failure never fails the create. Guarded by
+    `src/app/api/create-assign-notifies.test.ts` (a create route that reads
+    `body.editorUserId` must notify).
   - **A note sent with a handoff is bell-only for the reviewer (2026-11-15, build
     loop, editor-handoffs M1):** the content page's comment box offers
     **Comment & send to review → <reviewer>**; it saves the handoff first
