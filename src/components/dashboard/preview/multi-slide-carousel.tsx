@@ -9,6 +9,7 @@ import {
   PlayIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { trackUsage } from "@/lib/usage/track";
 import { PlaceholderSlideRender } from "./draft-media-dropzone";
 import {
@@ -75,6 +76,9 @@ export function MultiSlideCarousel({
   const [index, setIndex] = useState(0);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const total = enrichedSlides.length + placeholders.length;
+  // "All N" rides in every slide's hover overlay, right after that slide's
+  // own Download — where the hand already goes (null under two ready slides).
+  const downloadAll = <DownloadAllSlides slides={enrichedSlides} />;
 
   function scrollToIndex(i: number) {
     const el = scrollerRef.current;
@@ -130,6 +134,7 @@ export function MultiSlideCarousel({
                   src={entry.slide.url}
                   kind="video"
                   editUrl={descriptProjectUrl}
+                  after={downloadAll}
                 />
               </>
             ) : entry.slide.url ? (
@@ -140,7 +145,7 @@ export function MultiSlideCarousel({
                   alt=""
                   className={`h-full w-full object-${objectFit}`}
                 />
-                <MediaActions src={entry.slide.url} />
+                <MediaActions src={entry.slide.url} after={downloadAll} />
               </>
             ) : null}
           </div>
@@ -154,11 +159,8 @@ export function MultiSlideCarousel({
 
       {total > 1 && (
         <>
-          <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-            <DownloadAllSlides slides={enrichedSlides} />
-            <div className="pointer-events-none rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums">
-              {index + 1}/{total}
-            </div>
+          <div className="pointer-events-none absolute right-2 top-2 z-10 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums">
+            {index + 1}/{total}
           </div>
           {/* IG-style prev / next chevrons — small white-glassy pill,
            *  always visible (Instagram web shows them this way too).
@@ -209,8 +211,10 @@ export function MultiSlideCarousel({
  * Instagram's / LinkedIn's upload picker in post order, instead of hovering
  * and downloading slide by slide. Separate files, not a zip — upload pickers
  * take files, and a zip is one more step. Downloads run one after another
- * (Chrome asks once per site to allow several downloads). Revealed on hover
- * like the per-slide buttons; renders nothing under two ready slides.
+ * (Chrome asks once per site to allow several downloads). Sits in each
+ * slide's hover overlay right after its Download / Copy (2026-11-28 — it
+ * used to be a pill by the slide counter, top-right, and went unused while
+ * slides were saved one by one); renders nothing under two ready slides.
  * Mark: `media:download-all`.
  */
 function DownloadAllSlides({ slides }: { slides: CarouselSlide[] }) {
@@ -247,23 +251,18 @@ function DownloadAllSlides({ slides }: { slides: CarouselSlide[] }) {
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="xs"
       onClick={(e) => void handleClick(e)}
       disabled={busy}
       title="Download every slide, numbered in post order"
       aria-label={`Download all ${ready.length} slides`}
-      className={`inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white transition-opacity hover:bg-black/75 focus-visible:opacity-100 group-hover/carousel:opacity-100 ${
-        busy ? "opacity-100" : "opacity-0"
-      }`}
     >
-      {busy ? (
-        <Loader2Icon className="h-3 w-3 animate-spin" />
-      ) : (
-        <DownloadIcon className="h-3 w-3" />
-      )}
+      {busy ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
       All {ready.length}
-    </button>
+    </Button>
   );
 }
 

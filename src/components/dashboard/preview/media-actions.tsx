@@ -37,6 +37,7 @@ export function MediaActions({
   kind = "image",
   onResync,
   editUrl,
+  after,
 }: {
   src: string;
   filename?: string;
@@ -51,6 +52,11 @@ export function MediaActions({
    *  composition for this media in a new tab. Used for Descript-derived
    *  videos so editors can jump to the project from the simulator. */
   editUrl?: string | null;
+  /** Extra buttons after Copy, in the same hover overlay. A carousel puts
+   *  its "All N" here, beside the per-slide Download people already reach
+   *  for (2026-11-28: the curator kept saving 4-slide carousels one slide at
+   *  a time while "All N" sat unseen in the opposite corner). */
+  after?: React.ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   const [resyncing, setResyncing] = useState(false);
@@ -176,6 +182,7 @@ export function MediaActions({
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
       </Button>
+      {after}
       {error && (
         <span className="absolute -bottom-7 left-0 whitespace-nowrap rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">
           {error}
