@@ -250,3 +250,34 @@ export async function sendEmailForNotification(
     .set({ emailedAt: new Date() })
     .where(eq(notifications.id, notificationId));
 }
+
+/**
+ * Tell the editor a create route just assigned a new post to (cross-post,
+ * repost, repurpose with an editor picked in the queue). PUT
+ * /api/production-items notifies on an editor change, but a post created
+ * with its editor already set never goes through it — so from 2026-11-20,
+ * when the queue started passing the editor on create, 11 of 11 such
+ * assignments in 9 days reached nobody and the assigner followed each one
+ * with a bare @-mention by hand. Self-assignment is skipped by
+ * enqueueNotification. Never throws: a failed notice must not fail the create.
+ */
+export async function notifyAssignedOnCreate(input: {
+  editorUserId: string | null | undefined;
+  actorUserId: string;
+  contentItemId: string;
+  title: string | null;
+}): Promise<NotificationDelivery> {
+  if (!input.editorUserId) return "none";
+  try {
+    return await enqueueNotification({
+      userId: input.editorUserId,
+      kind: "assigned",
+      contentItemId: input.contentItemId,
+      actorUserId: input.actorUserId,
+      payload: { kind: "assigned", title: input.title },
+    });
+  } catch (err) {
+    console.error("[assignment] create-time editor notify failed", err);
+    return "none";
+  }
+}

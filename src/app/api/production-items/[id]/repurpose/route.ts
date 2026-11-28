@@ -21,6 +21,7 @@ import { normalizeFormatForWrite } from "@/lib/services/format-validation";
 import { enqueue } from "@/jobs/enqueue";
 import { formatConfigFor } from "@/lib/services/newsletter-drafter/format-config";
 import { insertVideoEdition, planVideoEdition } from "@/lib/services/newsletter-drafter/slots";
+import { notifyAssignedOnCreate } from "@/lib/services/notifications";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -209,6 +210,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
     } catch (err) {
       console.error("[api:repurpose] editor_change event failed", err);
     }
+  }
+
+  // The editor picked in the SPOKE queue was assigned on purpose: tell them.
+  if (editorUserIdOverride) {
+    await notifyAssignedOnCreate({
+      editorUserId: editorUserIdOverride,
+      actorUserId,
+      contentItemId: created.id,
+      title: source.title,
+    });
   }
 
   try {
