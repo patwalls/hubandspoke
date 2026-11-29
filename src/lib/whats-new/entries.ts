@@ -19,6 +19,9 @@ import type { FeatureFlag } from "@/lib/feature-flags";
  *   it stays in the full list for everyone. Set it whenever a card is about
  *   one screen — leave it off only for news everyone needs. Matching rules:
  *   `usesAnyScreen` in ./index.ts.
+ * - A new control on a screen people already use can also wear a "New" pill
+ *   in place: add the card's id to `HINT_CARDS` (./hint-ids.ts) and render
+ *   `<NewPill>` by the control (docs/conventions.md → What's new + usage).
  * - `id` is unique and never reused: `<YYYY-MM-DD>-<slug>`.
  * - `shippedAt` is the real time it ships (now, UTC), never a guess ahead:
  *   dismissing the pop-up stores the newest stamp as "seen up to", so a card
