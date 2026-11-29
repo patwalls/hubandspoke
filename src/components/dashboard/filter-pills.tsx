@@ -148,7 +148,7 @@ const ORIGINS = [
 
 // `today` comes from useToday() in render paths — never `new Date()` there,
 // or the server (UTC) and browser (local) labels disagree and React #418s.
-function resolvePreset(
+export function resolvePreset(
   value: string,
   today: Date,
 ): { startDate: Date; endDate: Date } | null {
@@ -159,7 +159,7 @@ function resolvePreset(
   return getQuickRange(value, today);
 }
 
-function activePresetValue(
+export function activePresetValue(
   startDate: string,
   endDate: string,
   today: Date,
