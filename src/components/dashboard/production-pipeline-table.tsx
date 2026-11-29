@@ -13,6 +13,8 @@ import { rememberRun } from "@/lib/production/run";
 import { waitingInStatus } from "@/lib/production/waiting";
 import { newCommentsFor } from "@/lib/production/new-comments";
 import { peekCanApprove } from "@/lib/production/peek";
+import { NewPill, markHintUsed } from "@/components/whats-new/new-pill";
+import { HINT_CARDS } from "@/lib/whats-new/hint-ids";
 import { useCanEditBrand } from "@/components/brand-access";
 
 export type SortKey =
@@ -492,6 +494,7 @@ export function ProductionPipelineTable({
                           onClick={() => {
                             trackUsage("production:peek", brand);
                             trackUsage("production:peek:quick-review", brand);
+                            markHintUsed(HINT_CARDS.quickReview);
                             onPeek(item.id);
                           }}
                           title="Approve or publish without opening the post (Space)"
@@ -499,6 +502,7 @@ export function ProductionPipelineTable({
                         >
                           <EyeIcon className="size-3" aria-hidden />
                           Quick review
+                          <NewPill id={HINT_CARDS.quickReview} />
                         </button>
                       ) : onPeek && (
                         <button
