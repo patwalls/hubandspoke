@@ -3,7 +3,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useToday } from "@/lib/hooks/use-today";
 import { format, subDays } from "date-fns";
-import { FilterPills, type FilterAccount } from "./filter-pills";
+import {
+  FilterPills,
+  activePresetValue,
+  resolvePreset,
+  type FilterAccount,
+} from "./filter-pills";
 import { MetricTiles } from "./metric-tiles";
 import { BrandPaceStrip } from "./brand-pace-strip";
 import { CompareBrandsLink } from "./compare-brands-link";
@@ -17,6 +22,12 @@ import { useRememberListUrl } from "@/lib/hooks/use-remember-list-url";
 import { useSearchParams } from "next/navigation";
 import { trackUsage } from "@/lib/usage/track";
 import { dashboardFilterMarks } from "@/lib/usage/dashboard-filter-marks";
+import {
+  VIEW_HABITS_STORAGE_KEY,
+  habitsToRestore,
+  parseHabits,
+  recordPick,
+} from "@/lib/dashboard/view-habit";
 
 const PLATFORM_TABS = [
   { key: "production" as const, label: "Production" },
@@ -33,6 +44,24 @@ const GROUP_BY_TITLE: Record<string, string> = {
   account: "Account",
   postType: "Post Type",
 };
+
+/** Fold the person's own range / interval picks into this browser's habits. */
+function rememberPicks(prev: Record<string, string>, next: Record<string, string>) {
+  try {
+    const now = new Date();
+    const day = format(now, "yyyy-MM-dd");
+    let habits = parseHabits(window.localStorage.getItem(VIEW_HABITS_STORAGE_KEY));
+    if (prev.startDate !== next.startDate || prev.endDate !== next.endDate) {
+      habits = recordPick(habits, "range", activePresetValue(next.startDate, next.endDate, now), "90d", day);
+    }
+    if (prev.viewType !== next.viewType) {
+      habits = recordPick(habits, "viewType", next.viewType, "weekly", day);
+    }
+    window.localStorage.setItem(VIEW_HABITS_STORAGE_KEY, JSON.stringify(habits));
+  } catch {
+    // Private mode / quota — the dashboard just opens on its defaults.
+  }
+}
 
 export function ContentReport({ brand }: { brand: string }) {
   // useToday, not `new Date()`: server (UTC) and browser (local) must agree
@@ -90,15 +119,52 @@ export function ContentReport({ brand }: { brand: string }) {
   // Which filter people change, and to what (dashboard-filter-marks.ts).
   // Keyed on the URL, not on `filters.values`: the date defaults move on
   // hydration (useToday) without anyone touching a filter.
-  const search = useSearchParams().toString();
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
   const lastFilters = useRef<{ search: string; values: Record<string, string> } | null>(null);
+  // Set while we apply a remembered view, so that URL change isn't counted
+  // as the person picking it (no filter mark, no habit update).
+  const restoringSearch = useRef<string | null>(null);
   useEffect(() => {
     const values = filters.values as Record<string, string>;
     const prev = lastFilters.current;
     lastFilters.current = { search, values };
     if (!prev || prev.search === search) return;
+    if (restoringSearch.current !== null) {
+      restoringSearch.current = null;
+      return;
+    }
     for (const mark of dashboardFilterMarks(prev.values, values)) trackUsage(mark, brand);
+    rememberPicks(prev.values, values);
   }, [search, filters.values, brand]);
+
+  // Open on the range / interval this browser keeps picking (view-habit.ts).
+  // Only on an arrival with no range or interval in the URL — a link, a
+  // back-navigation or a shared URL always wins.
+  const restoredOnce = useRef(false);
+  useEffect(() => {
+    if (restoredOnce.current) return;
+    restoredOnce.current = true;
+    if (["startDate", "endDate", "viewType"].some((k) => searchParams.has(k))) return;
+    let habits;
+    try {
+      habits = habitsToRestore(parseHabits(window.localStorage.getItem(VIEW_HABITS_STORAGE_KEY)));
+    } catch {
+      return;
+    }
+    const patch: { startDate?: string; endDate?: string; viewType?: string } = {};
+    const r = habits.range ? resolvePreset(habits.range, new Date()) : null;
+    if (r) {
+      patch.startDate = format(r.startDate, "yyyy-MM-dd");
+      patch.endDate = format(r.endDate, "yyyy-MM-dd");
+    }
+    if (habits.viewType) patch.viewType = habits.viewType;
+    if (Object.keys(patch).length === 0) return;
+    restoringSearch.current = "pending";
+    filters.setMany(patch);
+    trackUsage("dashboard:view-remembered", brand);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, []);
 
   const [data, setData] = useState<HydratedContentReportData | null>(null);
   const [loading, setLoading] = useState(true);
