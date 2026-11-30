@@ -84,7 +84,8 @@ export function extractContentId(
       return m?.[1] ?? null;
     }
     case "tiktok": {
-      const m = url.match(/\/video\/(\d+)/);
+      // Videos are /video/<id>; photo carousels are /photo/<id>, same id space.
+      const m = url.match(/\/(?:video|photo)\/(\d+)/);
       return m?.[1] ?? null;
     }
     case "linkedin": {

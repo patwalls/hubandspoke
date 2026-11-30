@@ -523,6 +523,21 @@ For each task below: **Trigger · Files · Inputs · Outputs · Downstream · Ru
   comments, estimate flag and thumbnail are copied over. Links that don't reach a post
   (dead, login wall) leave the row untouched and retry next sync. Failures here never
   fail the sync.
+- **Pasted posts under another id (2026-11-30, one-post-one-row M1):** LinkedIn
+  (`urn:li:share:` / `urn:li:ugcPost:` links vs the sync's `activity` id) and Facebook
+  (`/posts/pfbid…`, `/reel/<n>` vs the sync's numeric id) posts a person published by
+  pasting a link never matched by id or URL, so the sync added a second, format-less
+  row (~90% of pasted LinkedIn/Facebook posts in Nov 2026). `upsertItems` now runs
+  `claimPastedRowsByPublishTime`: a `linkedin` / `facebook_post` post with no match
+  pairs with the ONE person-made (`created_via` set, not `sync:account-content`)
+  Published row on the same account + post type published within ±15 min, only when
+  the pairing is unique both ways (`pairByPublishTime`,
+  `src/lib/services/sync-publish-time-match.ts`). The row gets the counters and takes
+  the platform's id as `platform_content_id` (its pasted link stays), so later syncs
+  match it by id. Skipped when another account holds that id. Also: a fetched post with
+  no id derives one from its link, and TikTok `/photo/<id>` links now yield their id
+  (`extractContentId`). Rows the sync already doubled stay doubled (M2 absorbs them).
+  Read: `docs/build/sql/sync-twins.sql`.
 - **Permanent vs transient failures:** `isPermanentSyncFailure` (deactivated
   TikTok, not-found Threads, nonexistent Facebook page via SC
   `accountDoesNotExist:true`, personal-profile LinkedIn URL) flips the account
