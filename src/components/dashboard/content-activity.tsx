@@ -1,7 +1,7 @@
 "use client";
 
 import { isNoopStatusChange } from "@/lib/services/reconcile-publish-events";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -41,6 +41,15 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import dynamic from "next/dynamic";
 import { isEditorEmpty } from "@/lib/comments/editor-empty";
 import { trackUsage } from "@/lib/usage/track";
+import {
+  lastLookAt,
+  newSinceLabel,
+  newSinceLastLook,
+  NEW_SINCE_JUMP_MARK,
+  NEW_SINCE_MARK,
+  SEEN_STORAGE_KEY,
+  stampLook,
+} from "@/lib/activity/new-since";
 import { TimecodeChip, TimecodePin } from "./comment-timecode";
 import { isOpenNote, openNotesLabel } from "@/lib/comments/notes";
 import { composerHandoffLabel, type Handoff } from "@/lib/handoff/pick";
@@ -358,6 +367,57 @@ interface CollapsedRun {
 }
 
 type DisplayItem = FeedItem | CollapsedRun;
+
+/** Every activity id a row on screen stands for (the "new since your last
+ *  look" divider goes above the first row holding a new one). */
+function displayItemIds(item: DisplayItem): string[] {
+  if (item.kind === "collapsed") return item.items.flatMap(displayItemIds);
+  if (item.kind === "group") return [item.primary.id, ...item.rest.map((r) => r.id)];
+  return [item.id];
+}
+
+/** Read / stamp this browser's last look at a post (lib/activity/new-since). */
+function readLook(postId: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return lastLookAt(window.localStorage.getItem(SEEN_STORAGE_KEY), postId);
+  } catch {
+    return null;
+  }
+}
+// One read per visit. The page can remount this feed mid-visit (it swaps
+// layouts once the post has loaded), and a remount must not read the stamp
+// the first mount just wrote. The entry goes when no feed for the post is
+// mounted any more (checked a tick after unmount, so a swap keeps it).
+const visitLooks = new Map<string, string | null>();
+const mountedFeeds = new Map<string, number>();
+function lookBeforeVisit(postId: string): string | null {
+  if (visitLooks.has(postId)) return visitLooks.get(postId) ?? null;
+  const at = readLook(postId);
+  if (typeof window !== "undefined") visitLooks.set(postId, at);
+  return at;
+}
+function feedMounted(postId: string): () => void {
+  mountedFeeds.set(postId, (mountedFeeds.get(postId) ?? 0) + 1);
+  return () => {
+    mountedFeeds.set(postId, (mountedFeeds.get(postId) ?? 1) - 1);
+    setTimeout(() => {
+      if ((mountedFeeds.get(postId) ?? 0) <= 0) {
+        mountedFeeds.delete(postId);
+        visitLooks.delete(postId);
+      }
+    }, 0);
+  };
+}
+
+function writeLook(postId: string): void {
+  try {
+    const raw = window.localStorage.getItem(SEEN_STORAGE_KEY);
+    window.localStorage.setItem(SEEN_STORAGE_KEY, stampLook(raw, postId, new Date().toISOString()));
+  } catch {
+    // localStorage unavailable (private mode) — no divider, nothing breaks.
+  }
+}
 
 /** Extract a stable key that identifies "what kind of event" a FeedItem is,
  *  used to detect consecutive identical events for collapsing. */
@@ -759,6 +819,14 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const tempCounter = useRef(0);
+  // "New since your last look" (post-page-readers M2): the look before this
+  // visit, captured once per post so the line stays put while you read.
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  // Read at mount, before the feed loads and stamps: the post page mounts
+  // this feed twice (wide + narrow layouts) and both must see the same look.
+  const [prevLook, setPrevLook] = useState(() => ({ postId: contentId, at: lookBeforeVisit(contentId) }));
+  if (prevLook.postId !== contentId) setPrevLook({ postId: contentId, at: lookBeforeVisit(contentId) });
+  const newSinceMarked = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -771,8 +839,12 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
           { cache: "no-store" },
         );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as { items: ActivityItem[] };
-        if (!cancelled) setItems(data.items);
+        const data = (await res.json()) as { items: ActivityItem[]; viewerId?: string | null };
+        if (!cancelled) {
+          setItems(data.items);
+          setViewerId(data.viewerId ?? null);
+          writeLook(contentId);
+        }
       } catch (e) {
         if (!cancelled)
           setError(e instanceof Error ? e.message : "Failed to load activity");
@@ -787,6 +859,19 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
       cancelled = true;
     };
   }, [contentId, refreshKey]);
+
+  // Stamp the look again when you leave, so what you did during the visit
+  // isn't "new" to you next time.
+  useEffect(() => {
+    const unmounted = feedMounted(contentId);
+    const leave = () => writeLook(contentId);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+      unmounted();
+    };
+  }, [contentId]);
 
   const handoffLabel = onHandoff ? composerHandoffLabel(handoff) : null;
 
@@ -994,9 +1079,75 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
           item.payload.source.kind === "user",
       );
 
+  const newIds = newSinceLastLook(
+    visibleItems,
+    prevLook.postId === contentId ? prevLook.at : null,
+    viewerId,
+  );
+  const newLabel = newSinceLabel(newIds.size);
+  const display = collapseRuns(groupItems(visibleItems));
+  const firstNewIndex =
+    newIds.size > 0 ? display.findIndex((d) => displayItemIds(d).some((id) => newIds.has(id))) : -1;
+  const showsNewSince = firstNewIndex >= 0;
+  useEffect(() => {
+    if (!showsNewSince || newSinceMarked.current === contentId) return;
+    newSinceMarked.current = contentId;
+    trackUsage(NEW_SINCE_MARK, brand);
+  }, [showsNewSince, contentId, brand]);
+
   const openLabel = openNotesLabel(
     items.filter((i): i is CommentItem => i.kind === "comment"),
   );
+
+  const renderDisplayItem = (item: DisplayItem) => {
+    if (item.kind === "collapsed") {
+      return (
+        <CollapsedRunRow
+          key={`collapsed-${item.representative.id}`}
+          run={item}
+          brand={brand}
+          statusPalette={statusPalette}
+        />
+      );
+    }
+    if (item.kind === "comment") {
+      return (
+        <CommentRow
+          key={item.id}
+          comment={item}
+          brand={brand}
+          editingId={editingId}
+          editDraft={editDraft}
+          setEditDraft={setEditDraft}
+          savingEdit={savingEdit}
+          onStartEdit={startEdit}
+          onCancelEdit={cancelEdit}
+          onSaveEdit={saveEdit}
+          onRemove={remove}
+          onResolve={setResolved}
+        />
+      );
+    }
+    if (item.kind === "event") {
+      return (
+        <EventRow
+          key={item.id}
+          event={item}
+          brand={brand}
+          statusPalette={statusPalette}
+        />
+      );
+    }
+    // Grouped events (publish action, batch field edit, …)
+    return (
+      <GroupedEventRow
+        key={item.primary.id}
+        group={item}
+        brand={brand}
+        statusPalette={statusPalette}
+      />
+    );
+  };
 
   return (
     <div data-post-activity className="rounded-lg border border-border bg-card p-5 space-y-5">
@@ -1004,6 +1155,22 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
         <div>
           <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
             Activity
+            {newLabel && firstNewIndex >= 0 && (
+              <button
+                type="button"
+                data-testid="activity-new-count"
+                onClick={() => {
+                  trackUsage(NEW_SINCE_JUMP_MARK, brand);
+                  document
+                    .querySelector("[data-activity-new-since]")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}
+                className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/10"
+                title="Added by others since you last opened this post"
+              >
+                {newLabel}
+              </button>
+            )}
             {openLabel && (
               <button
                 type="button"
@@ -1052,53 +1219,22 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
             No activity yet. Start the discussion.
           </p>
         ) : (
-          collapseRuns(groupItems(visibleItems)).map((item) => {
-            if (item.kind === "collapsed") {
-              return (
-                <CollapsedRunRow
-                  key={`collapsed-${item.representative.id}`}
-                  run={item}
-                  brand={brand}
-                  statusPalette={statusPalette}
-                />
-              );
-            }
-            if (item.kind === "comment") {
-              return (
-                <CommentRow
-                  key={item.id}
-                  comment={item}
-                  brand={brand}
-                  editingId={editingId}
-                  editDraft={editDraft}
-                  setEditDraft={setEditDraft}
-                  savingEdit={savingEdit}
-                  onStartEdit={startEdit}
-                  onCancelEdit={cancelEdit}
-                  onSaveEdit={saveEdit}
-                  onRemove={remove}
-                  onResolve={setResolved}
-                />
-              );
-            }
-            if (item.kind === "event") {
-              return (
-                <EventRow
-                  key={item.id}
-                  event={item}
-                  brand={brand}
-                  statusPalette={statusPalette}
-                />
-              );
-            }
-            // Grouped events (publish action, batch field edit, …)
+          display.map((item, idx) => {
+            const row = renderDisplayItem(item);
+            if (idx !== firstNewIndex) return row;
             return (
-              <GroupedEventRow
-                key={item.primary.id}
-                group={item}
-                brand={brand}
-                statusPalette={statusPalette}
-              />
+              <Fragment key={`new-since-${displayItemIds(item)[0]}`}>
+                <div
+                  data-activity-new-since
+                  data-testid="activity-new-since"
+                  className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-primary"
+                >
+                  <span className="h-px flex-1 bg-primary/30" />
+                  New since your last look
+                  <span className="h-px flex-1 bg-primary/30" />
+                </div>
+                {row}
+              </Fragment>
             );
           })
         )}

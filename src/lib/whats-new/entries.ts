@@ -46,6 +46,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-activity-new-since",
+    shippedAt: "2026-11-30T21:56:20Z",
+    kind: "feature",
+    title: "See what's new on a post since you last looked",
+    body: "When you come back to a post, its Activity draws a line above what others added since your last visit, and a small \"N new\" beside the heading jumps there. Your own comments and changes never count.",
+    href: "/[brand]/production",
+    screen: "/[brand]/content/[id]",
+  },
+  {
     id: "2026-11-30-linkedin-twins-by-id",
     shippedAt: "2026-11-30T16:26:28Z",
     kind: "fix",
