@@ -109,7 +109,9 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       ...eventRows.map((r) => shapeEvent(r.event, r.user)),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-    return NextResponse.json({ items });
+    // viewerId: the feed marks what's new since your last look and leaves
+    // out your own moves (post-page-readers M2, lib/activity/new-since).
+    return NextResponse.json({ items, viewerId: currentUserId });
   } catch (error) {
     console.error("Error fetching activity:", error);
     return NextResponse.json(
