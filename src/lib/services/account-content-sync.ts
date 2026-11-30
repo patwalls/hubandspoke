@@ -49,6 +49,7 @@ import {
   PUBLISH_TIME_WINDOW_MS,
 } from "@/lib/services/sync-publish-time-match";
 import { reconcileFacebookShareLinks } from "@/lib/services/facebook-share-links";
+import { absorbSyncTwins } from "@/lib/services/sync-twins-absorb";
 import { estimateViewsFromLikes } from "@/lib/services/view-estimator";
 
 // ─── Support matrix ───────────────────────────────────────────────────────
@@ -1425,6 +1426,11 @@ export async function syncAccountContent(
             "LinkedIn personal profiles don't support content sync — account available for routing only";
           return result;
         }
+        // Rows an earlier sync doubled (pasted share/ugcPost links) fold
+        // into the person's row before incoming posts are matched.
+        await absorbSyncTwins(accountId).catch((err) => {
+          console.error("[sync-twins] sweep failed", err);
+        });
         const r = await fetchLinkedInCompanyPostsPaged(row.url, maxPages);
         fetched.push(...r.items);
         credits += r.credits;
@@ -1455,6 +1461,9 @@ export async function syncAccountContent(
         // time incoming posts are matched, or the sync adds a duplicate row.
         await reconcileFacebookShareLinks(accountId).catch((err) => {
           console.error("[facebook-share-links] sweep failed", err);
+        });
+        await absorbSyncTwins(accountId).catch((err) => {
+          console.error("[sync-twins] sweep failed", err);
         });
         const r = await fetchFacebookPostsPaged(row.url, maxPages);
         fetched.push(...r.items);

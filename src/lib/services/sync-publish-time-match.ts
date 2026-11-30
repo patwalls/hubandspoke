@@ -61,3 +61,61 @@ export function pairByPublishTime(
   }
   return pairs;
 }
+
+/**
+ * A pasted link the sync can never turn into its own id: LinkedIn
+ * `urn:li:share:` / `urn:li:ugcPost:` and lnkd.in short links; Facebook
+ * `/posts/pfbid…`, `/reel/<n>`, `photo?fbid=` and share links. Structural URL
+ * shapes only. In Nov 2026 every pasted row with a sync-made twin had one.
+ */
+export function isUnreadablePastedLink(
+  postType: string | null | undefined,
+  url: string | null | undefined
+): boolean {
+  if (!url) return false;
+  if (postType === "linkedin") {
+    return /urn:li:(share|ugcPost):/i.test(url) || /(^|\/\/)(www\.)?lnkd\.in\//i.test(url);
+  }
+  if (postType === "facebook_post") {
+    return (
+      /\/posts\/pfbid/i.test(url) ||
+      /facebook\.com\/(.+\/)?reels?\/\d+/i.test(url) ||
+      /[?&]fbid=/i.test(url) ||
+      /facebook\.com\/share\//i.test(url)
+    );
+  }
+  return false;
+}
+
+export interface TwinRow {
+  id: string;
+  publishedAt: Date | null;
+  publishedLink?: string | null;
+}
+
+/**
+ * Rows the sync already doubled: map of sync-made row id → the pasted row it
+ * doubles. Same rule as the live pairing (one-to-one within the window, every
+ * row on either side counts as a rival), and the pasted row's link must be one
+ * the sync can't read — a row whose link the sync does read was matched by id,
+ * so a sync row next to it is a different post.
+ */
+export function pairSyncTwins(
+  postType: string,
+  syncRows: TwinRow[],
+  pastedRows: TwinRow[],
+  windowMs: number = PUBLISH_TIME_WINDOW_MS
+): Map<string, string> {
+  const pairs = pairByPublishTime(
+    syncRows.map((r) => ({ key: r.id, publishedAt: r.publishedAt })),
+    pastedRows,
+    windowMs
+  );
+  const byId = new Map(pastedRows.map((r) => [r.id, r]));
+  for (const [syncId, pastedId] of pairs) {
+    if (!isUnreadablePastedLink(postType, byId.get(pastedId)?.publishedLink)) {
+      pairs.delete(syncId);
+    }
+  }
+  return pairs;
+}
