@@ -27,7 +27,7 @@
 
 import { db } from "@/lib/db";
 import { productionItems, syncLogs, accounts, brands } from "@/lib/db/schema";
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or } from "drizzle-orm";
 import { resolveEditor } from "@/lib/services/assignees";
 import { generateUtmCampaign } from "@/lib/utm-campaign";
 import { findCrossAccountDuplicate } from "@/lib/services/production-items-dedup";
@@ -37,7 +37,17 @@ import type { PostType } from "@/lib/platform-field-schemas";
 import { scGetWithRetry } from "@/lib/services/sc-client";
 export { SC_RETRY_DELAYS_MS } from "@/lib/services/sc-client";
 import type { SCTweet } from "@/lib/services/sc-fetchers";
-import { extractContentId, facebookPostParam, looseUrlKey } from "@/lib/platform-url";
+import {
+  derivePlatformContentId,
+  extractContentId,
+  facebookPostParam,
+  looseUrlKey,
+} from "@/lib/platform-url";
+import {
+  pairByPublishTime,
+  PUBLISH_TIME_MATCH_POST_TYPES,
+  PUBLISH_TIME_WINDOW_MS,
+} from "@/lib/services/sync-publish-time-match";
 import { reconcileFacebookShareLinks } from "@/lib/services/facebook-share-links";
 import { estimateViewsFromLikes } from "@/lib/services/view-estimator";
 
@@ -981,6 +991,75 @@ async function loadExisting(
   return { byContentId, byLooseUrl, byPublishedLink };
 }
 
+/**
+ * LinkedIn and Facebook posts a person published by pasting a link the sync
+ * can't read an id from: pair each unmatched synced post with the pasted row
+ * published minutes apart (see sync-publish-time-match.ts). Returns incoming
+ * id → row id. Only rows a person made are claimed, never another sync row.
+ */
+async function claimPastedRowsByPublishTime(
+  accountId: string,
+  items: NormalizedItem[],
+  findExisting: (item: NormalizedItem) => string | null
+): Promise<Map<string, string>> {
+  const unmatched = items.filter(
+    (i) =>
+      PUBLISH_TIME_MATCH_POST_TYPES.has(i.postType) &&
+      i.platformContentId &&
+      i.publishedAt &&
+      !findExisting(i)
+  );
+  if (unmatched.length === 0) return new Map();
+
+  const times = unmatched.map((i) => i.publishedAt!.getTime());
+  const from = new Date(Math.min(...times) - PUBLISH_TIME_WINDOW_MS);
+  const to = new Date(Math.max(...times) + PUBLISH_TIME_WINDOW_MS);
+  const incomingIds = items.map((i) => i.platformContentId).filter(Boolean);
+  const matchedRowIds = new Set(
+    items.map(findExisting).filter((id): id is string => Boolean(id))
+  );
+
+  const rows = await db
+    .select({
+      id: productionItems.id,
+      postType: productionItems.postType,
+      publishedAt: productionItems.publishedAt,
+    })
+    .from(productionItems)
+    .where(
+      and(
+        eq(productionItems.accountId, accountId),
+        inArray(productionItems.postType, [...PUBLISH_TIME_MATCH_POST_TYPES]),
+        eq(productionItems.status, "Published"),
+        isNull(productionItems.deletedAt),
+        isNotNull(productionItems.createdVia),
+        ne(productionItems.createdVia, "sync:account-content"),
+        gte(productionItems.publishedAt, from),
+        lte(productionItems.publishedAt, to),
+        or(
+          isNull(productionItems.platformContentId),
+          notInArray(productionItems.platformContentId, incomingIds)
+        )
+      )
+    );
+
+  const unmatchedKeys = new Set(unmatched.map((i) => i.platformContentId));
+  const pairs = new Map<string, string>();
+  for (const postType of PUBLISH_TIME_MATCH_POST_TYPES) {
+    // Every fetched post counts as a rival, matched or not: a pasted row the
+    // sync already doubled sits next to its own post, and must not be handed
+    // to a different post published minutes later.
+    const found = pairByPublishTime(
+      items
+        .filter((i) => i.postType === postType)
+        .map((i) => ({ key: i.platformContentId, publishedAt: i.publishedAt })),
+      rows.filter((r) => r.postType === postType && !matchedRowIds.has(r.id))
+    );
+    for (const [key, rowId] of found) if (unmatchedKeys.has(key)) pairs.set(key, rowId);
+  }
+  return pairs;
+}
+
 async function upsertItems(
   accountId: string,
   brandSlug: string,
@@ -998,21 +1077,41 @@ async function upsertItems(
   if (items.length === 0)
     return { created, updated, errors, skippedDuplicates };
 
+  // A post the fetcher returned without an id still has a link that names one.
+  items = items.map((i) =>
+    i.platformContentId
+      ? i
+      : { ...i, platformContentId: derivePlatformContentId(i.postType, i.publishedLink) ?? "" }
+  );
+
   const { byContentId, byLooseUrl, byPublishedLink } = await loadExisting(accountId, items);
+  const findExisting = (item: NormalizedItem): string | null => {
+    const looseKey = item.publishedLink ? looseUrlKey(item.publishedLink) : null;
+    const normalizedIncomingUrl = item.publishedLink
+      ? normalizeUrl(item.publishedLink)
+      : null;
+    return (
+      byContentId.get(item.platformContentId) ??
+      (looseKey ? byLooseUrl.get(looseKey) : undefined) ??
+      (normalizedIncomingUrl ? byPublishedLink.get(normalizedIncomingUrl) : undefined) ??
+      null
+    );
+  };
+  const claimedByTime = await claimPastedRowsByPublishTime(accountId, items, findExisting);
 
   for (const item of items) {
     try {
-      const looseKey = item.publishedLink
-        ? looseUrlKey(item.publishedLink)
-        : null;
-      const normalizedIncomingUrl = item.publishedLink
-        ? normalizeUrl(item.publishedLink)
-        : null;
-      const existingId =
-        byContentId.get(item.platformContentId) ??
-        (looseKey ? byLooseUrl.get(looseKey) : undefined) ??
-        (normalizedIncomingUrl ? byPublishedLink.get(normalizedIncomingUrl) : undefined) ??
-        null;
+      const matchedId = findExisting(item);
+      let claimedId = matchedId ? null : claimedByTime.get(item.platformContentId) ?? null;
+      // The id is unique across accounts; if another account holds it, the
+      // claim would fail — leave it to the cross-account skip below.
+      if (
+        claimedId &&
+        (await findCrossAccountDuplicate({ platformContentId: item.platformContentId }))
+      ) {
+        claimedId = null;
+      }
+      const existingId = matchedId ?? claimedId;
 
       // Resolve final (views, viewsEstimated) for post types where SC
       // doesn't return reliable view counts. When the fetcher returned
@@ -1080,7 +1179,13 @@ async function upsertItems(
       if (existingId) {
         await db
           .update(productionItems)
-          .set(updatePayload)
+          .set(
+            claimedId
+              ? // The person's row takes the platform's id, so every later
+                // sync finds it by id. Their pasted link stays.
+                { ...updatePayload, platformContentId: item.platformContentId }
+              : updatePayload
+          )
           .where(eq(productionItems.id, existingId));
         // No re-scheduling of velocity snapshots on UPDATE: under the
         // insert-only publishedAt policy, sync no longer corrects the

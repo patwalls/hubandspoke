@@ -226,3 +226,77 @@ describe("syncAccountContent — YouTube community posts", () => {
     expect(result.fetched).toBe(0);
   });
 });
+
+// 2026-11-30: a LinkedIn post published by pasting its `urn:li:share:` link
+// came back from the sync under its `activity` id — a different number — so
+// the sync added a second, format-less row (47 of 52 pasted LinkedIn posts in
+// 30 days). The sync now pairs it with the pasted row published minutes apart.
+describe("syncAccountContent — LinkedIn post pasted under another id", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function stubLinkedIn(posts: unknown[]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = new URL(url);
+        if (u.pathname === "/v1/linkedin/company/posts") {
+          const page = u.searchParams.get("page") ?? "1";
+          return new Response(JSON.stringify({ posts: page === "1" ? posts : [] }), {
+            status: 200,
+          });
+        }
+        throw new Error(`unexpected SC call ${u.pathname}`);
+      })
+    );
+    vi.stubEnv("SCRAPE_CREATORS_API_KEY", "test-key");
+  }
+
+  it("lands on the person's row instead of adding a second one", async () => {
+    const sfx = Date.now().toString();
+    const acct = await createTestAccount({
+      platform: "linkedin",
+      isActive: true,
+      url: `https://www.linkedin.com/company/vitest-${sfx}/`,
+    });
+    const pastedAt = new Date("2026-11-29T19:45:00.000Z");
+    const shareId = `75328925646${sfx.slice(-8)}`;
+    const activityId = `75328925673${sfx.slice(-8)}`;
+    const pasted = await createTestProductionItem({
+      accountId: acct.id,
+      postType: "linkedin",
+      platform: ["LinkedIn"],
+      createdVia: "api:cross-post",
+      sourceType: "cross_post",
+      format: "Instagram PLAYBOOK",
+      publishedAt: pastedAt,
+      publishedLink: `https://www.linkedin.com/feed/update/urn:li:share:${shareId}`,
+      platformContentId: shareId,
+    });
+    stubLinkedIn([
+      {
+        id: activityId,
+        url: `https://www.linkedin.com/posts/vitest_a-post-activity-${activityId}-abcd`,
+        text: "A must-bookmark for founders",
+        datePublished: new Date(pastedAt.getTime() + 60_000).toISOString(),
+      },
+    ]);
+
+    const result = await syncAccountContent(acct.id, { mode: "latest" });
+    expect(result.errorMessage).toBeUndefined();
+    expect(result.created).toBe(0);
+    expect(result.updated).toBe(1);
+
+    const rows = await db
+      .select()
+      .from(productionItems)
+      .where(eq(productionItems.accountId, acct.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(pasted.id);
+    expect(rows[0].platformContentId).toBe(activityId);
+    expect(rows[0].format).toBe("Instagram PLAYBOOK");
+    expect(rows[0].publishedLink).toContain(`urn:li:share:${shareId}`);
+  });
+});

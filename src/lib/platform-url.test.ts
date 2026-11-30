@@ -111,6 +111,21 @@ describe("derivePlatformContentId", () => {
     ).toBe("Ar8yKK2liUw");
   });
 
+  // TikTok photo carousels are pasted as /photo/<id>. Until 2026-11-30 only
+  // /video/ was read, so the pasted row had no key and the account sync added
+  // the same post a second time (19 of them in 30 days).
+  it("reads a TikTok photo post id, same as a video id", () => {
+    expect(
+      derivePlatformContentId(
+        "tiktok",
+        "https://www.tiktok.com/@starterstory/photo/7713691877270211870?_r=1&u_code=x",
+      ),
+    ).toBe("7713691877270211870");
+    expect(
+      derivePlatformContentId("tiktok", "https://www.tiktok.com/@starterstory/video/7713291251721800974"),
+    ).toBe("7713291251721800974");
+  });
+
   it("falls back to the host when the post type isn't set", () => {
     expect(derivePlatformContentId(null, "https://x.com/someone/status/1234567890")).toBe(
       "1234567890",
