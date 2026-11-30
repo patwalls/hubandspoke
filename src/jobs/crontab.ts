@@ -56,6 +56,7 @@ export const CRONTAB = `
 50 * * * * schedule-nodate-sweep
 25 * * * * publish-live-sweep
 */30 * * * * sync-link-metrics
+20 */6 * * * sprout-metrics-sync ?queue=sprout-metrics
 0 15 * * * evergreen-scan
 */20 * * * * youtube-download-sweep
 0 17 * * 1 account-refresh-sweep

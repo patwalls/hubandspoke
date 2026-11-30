@@ -250,6 +250,8 @@ export interface CreateTestAccountOptions {
   /** Zernio ConnectedAccount id — set for tests that need a TikTok account
    *  "connected" for draft posting. */
   zernioAccountId?: string | null;
+  /** Sprout Social customer_profile_id — set for sprout-metrics-sync tests. */
+  sproutCustomerProfileId?: string | null;
   isActive?: boolean;
   /** Set to simulate an account deleted from the brand's account list. */
   deletedAt?: Date | null;
@@ -282,6 +284,7 @@ export async function createTestAccount(
       platform: opts.platform ?? "x",
       handle: opts.handle ?? `vitest-acct-${randomSuffix()}`,
       zernioAccountId: opts.zernioAccountId ?? null,
+      sproutCustomerProfileId: opts.sproutCustomerProfileId ?? null,
       isActive: opts.isActive ?? true,
       deletedAt: opts.deletedAt ?? null,
     })
@@ -581,6 +584,9 @@ export interface CreateTestProductionItemOptions {
   scheduleNeedsAttentionAt?: Date | null;
   scheduledNoDate?: boolean | null;
   views?: number;
+  likes?: number | null;
+  viewsEstimated?: boolean;
+  viewsSource?: string | null;
   descriptProjectId?: string | null;
   descriptProjectUrl?: string | null;
   descriptCompositionId?: string | null;
@@ -654,6 +660,9 @@ export async function createTestProductionItem(
       scheduledNoDate: opts.scheduledNoDate ?? false,
       editorUserId: userId,
       views: opts.views ?? 0,
+      likes: opts.likes ?? null,
+      viewsEstimated: opts.viewsEstimated ?? false,
+      viewsSource: opts.viewsSource ?? null,
       descriptProjectId: opts.descriptProjectId ?? null,
       descriptProjectUrl: opts.descriptProjectUrl ?? null,
       descriptCompositionId: opts.descriptCompositionId ?? null,

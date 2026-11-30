@@ -175,6 +175,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
         leads: i.leads,
         status: i.status,
         viewsEstimated: i.viewsEstimated ?? false,
+        viewsSource: i.viewsSource ?? null,
         descriptProjectUrl: i.descriptProjectUrl,
         descriptCompositionUrl:
           i.descriptProjectId && i.descriptCompositionId

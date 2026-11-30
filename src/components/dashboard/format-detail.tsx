@@ -75,6 +75,7 @@ import {
   PROPERTY_INPUT_CLASS,
   PROPERTY_TRIGGER_CLASS,
 } from "./property-row";
+import { ViewsCount } from "@/components/dashboard/views-count";
 
 interface AccountChannelSelection {
   accountId: string;
@@ -148,6 +149,7 @@ interface ContentItem {
   leads: number | null;
   status: string | null;
   viewsEstimated: boolean;
+  viewsSource?: string | null;
   descriptProjectUrl: string | null;
   descriptCompositionUrl: string | null;
   accountId: string | null;
@@ -2241,11 +2243,8 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
                       {formatDate(item.publishedDate)}
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
-                      <span className={item.viewsEstimated ? "text-muted-foreground" : "text-foreground"}>
-                        {item.views != null ? formatCompact(item.views) : "—"}
-                        {item.viewsEstimated && (
-                          <span className="ml-1 text-[10px] text-muted-foreground">est</span>
-                        )}
+                      <span className={item.viewsEstimated && item.viewsSource !== "sprout" ? "text-muted-foreground" : "text-foreground"}>
+                        <ViewsCount views={item.views} postType={item.postType} viewsEstimated={item.viewsEstimated} viewsSource={item.viewsSource} format={formatCompact} empty="—" align="right" />
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">

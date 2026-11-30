@@ -89,6 +89,7 @@ type ProductionPipelineRow = Pick<
   | "editorName"
   | "editorUserId"
   | "viewsEstimated"
+  | "viewsSource"
   | "lastPerformanceSyncAt"
   | "sourceType"
   | "sourceClipIdeaId"
@@ -184,6 +185,7 @@ function mapProductionItem(
     editorAvatarUrl: extras.editorAvatarUrl ?? null,
     editorUserId: item.editorUserId,
     viewsEstimated: item.viewsEstimated ?? false,
+    viewsSource: item.viewsSource ?? null,
     lastPerformanceSyncAt: item.lastPerformanceSyncAt?.toISOString() ?? null,
     sourceType: item.sourceType as
       | "original"
@@ -1173,6 +1175,7 @@ export async function getProductionPipeline(
         editorName: productionItems.editorName,
         editorUserId: productionItems.editorUserId,
         viewsEstimated: productionItems.viewsEstimated,
+        viewsSource: productionItems.viewsSource,
         lastPerformanceSyncAt: productionItems.lastPerformanceSyncAt,
         sourceType: productionItems.sourceType,
         sourceClipIdeaId: productionItems.sourceClipIdeaId,

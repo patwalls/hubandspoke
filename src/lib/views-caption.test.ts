@@ -34,4 +34,12 @@ describe("viewsCaption", () => {
       "Not reported yet",
     );
   });
+
+  it("credits Sprout and shows reach when Sprout supplied the numbers", () => {
+    expect(viewsCaption({ postType: "linkedin", views: 327, viewsEstimated: false, likes: 1, synced: true, viewsSource: "sprout", reach: 1250 })).toBe(
+      "Impressions via Sprout · 1,250 reached",
+    );
+    expect(viewsCaption({ postType: "facebook_post", views: 117, viewsEstimated: false, likes: 26, synced: true, viewsSource: "sprout" })).toBe("Impressions via Sprout");
+    expect(viewsCaption({ postType: "instagram_reel", views: 36000, viewsEstimated: false, likes: 485, synced: true, reach: 31452 })).toBe("Reported · 31,452 reached");
+  });
 });

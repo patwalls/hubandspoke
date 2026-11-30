@@ -53,6 +53,7 @@ import { absorbSyncTwins } from "@/lib/services/sync-twins-absorb";
 import { linkedInIdTimesDisagree, pairByLinkedInIdTime } from "@/lib/services/linkedin-id-time";
 import { reconcileShortPostLinks } from "@/lib/services/short-post-links";
 import { estimateViewsFromLikes } from "@/lib/services/view-estimator";
+import { viewsPatch } from "@/lib/services/views-source";
 
 // ─── Support matrix ───────────────────────────────────────────────────────
 
@@ -1216,9 +1217,9 @@ async function upsertItems(
       // new value to set — preserves whatever's in the DB (including a
       // real number from refresh-item-metrics) when this sync run had no
       // basis to compute one (e.g. SC returned null views AND null likes).
+      // viewsPatch keeps a Sprout-sourced real number over our estimate.
       const updatePayload = {
-        views: finalViews ?? undefined,
-        viewsEstimated: finalViews != null ? finalViewsEstimated : undefined,
+        ...viewsPatch({ views: finalViews, estimated: finalViewsEstimated }),
         likes: item.likes ?? undefined,
         comments: item.comments ?? undefined,
         lastPerformanceSyncAt: new Date(),

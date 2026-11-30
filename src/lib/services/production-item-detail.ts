@@ -180,6 +180,7 @@ export async function getProductionItemDetail(id: string) {
         publishedLink: productionItems.publishedLink,
         views: productionItems.views,
         viewsEstimated: productionItems.viewsEstimated,
+        viewsSource: productionItems.viewsSource,
         likes: productionItems.likes,
         comments: productionItems.comments,
         sourceType: productionItems.sourceType,

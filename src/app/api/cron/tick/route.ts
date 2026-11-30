@@ -19,6 +19,7 @@ const SCHEDULED_TASK_NAMES: ReadonlyArray<keyof TaskPayloads> = [
   "performance-decay",
   "notion-sync",
   "sync-link-metrics",
+  "sprout-metrics-sync",
   "enrichment-sweep",
   "hook-dispatch-sweep",
   "account-content-sync-sweep",

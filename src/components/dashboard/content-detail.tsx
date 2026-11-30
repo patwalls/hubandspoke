@@ -161,6 +161,7 @@ import { LearnedEditsChip } from "./learned-edits-chip";
 import { leavePublishedConfirm } from "@/lib/status/leave-published";
 import { CrossPostPasteLinks } from "./cross-post-paste-links";
 import { useCanEditBrand } from "@/components/brand-access";
+import { ViewsCount } from "@/components/dashboard/views-count";
 
 interface BrandFormat {
   id: string;
@@ -212,6 +213,7 @@ interface RepostRow {
   publishedLink: string | null;
   views: number | null;
   viewsEstimated: boolean | null;
+  viewsSource?: string | null;
   likes: number | null;
   comments: number | null;
   createdAt: string;
@@ -3752,7 +3754,11 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
           </p>
           <div className="mt-2 flex items-end justify-between gap-3">
             <span className="text-3xl font-semibold text-foreground tabular-nums">
-              {formatCompact(item.views)}
+              {item.views != null ? (
+                <ViewsCount views={item.views} postType={item.postType} viewsEstimated={item.viewsEstimated} viewsSource={item.viewsSource} format={formatCompact} iconClassName="h-5 w-5" />
+              ) : (
+                formatCompact(item.views)
+              )}
             </span>
             {data?.viewHistory && data.viewHistory.length >= 2 ? (
               <div title={`${data.viewHistory.length} snapshots`}>
@@ -3769,6 +3775,8 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                   viewsEstimated: item.viewsEstimated,
                   likes: item.likes,
                   synced: item.lastPerformanceSyncAt != null,
+                  viewsSource: item.viewsSource,
+                  reach: item.reach,
                 })}
             {item.postType !== "newsletter" && <ViewsAgainstUsual brand={brand} value={againstUsual} />}
           </p>
@@ -3783,7 +3791,9 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
               {formatCompact(item.likes)}
             </span>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">On this post</p>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {item.shares != null ? `On this post · ${formatCompact(item.shares)} shares` : "On this post"}
+          </p>
         </div>
         <CtaMetricCards
           itemId={item.id}
@@ -4090,6 +4100,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
           publishedLink: string | null;
           views: number | null;
           viewsEstimated: boolean | null;
+          viewsSource?: string | null;
           likes: number | null;
           comments: number | null;
           depth: number;
@@ -4110,6 +4121,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
             publishedLink: d.publishedLink,
             views: d.views,
             viewsEstimated: d.viewsEstimated,
+            viewsSource: d.viewsSource ?? null,
             likes: d.likes,
             comments: d.comments,
             depth: d.depth,
@@ -4129,6 +4141,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
             publishedLink: r.publishedLink,
             views: r.views,
             viewsEstimated: r.viewsEstimated,
+            viewsSource: r.viewsSource ?? null,
             likes: r.likes,
             comments: r.comments,
             depth: 1,
@@ -4148,6 +4161,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
             publishedLink: c.publishedLink,
             views: c.views,
             viewsEstimated: c.viewsEstimated,
+            viewsSource: c.viewsSource ?? null,
             likes: c.likes,
             comments: c.comments,
             depth: 1,
@@ -4313,20 +4327,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                           : "-"}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-sm text-foreground">
-                        {d.views != null ? (
-                          <span
-                            title={
-                              d.viewsEstimated
-                                ? "Estimated from likes"
-                                : undefined
-                            }
-                          >
-                            {d.viewsEstimated ? "~" : ""}
-                            {d.views.toLocaleString("en-US")}
-                          </span>
-                        ) : (
-                          "-"
-                        )}
+                        <ViewsCount views={d.views} postType={d.postType} viewsEstimated={d.viewsEstimated} viewsSource={d.viewsSource} align="right" />
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-sm text-foreground">
                         {d.likes?.toLocaleString("en-US") || "-"}

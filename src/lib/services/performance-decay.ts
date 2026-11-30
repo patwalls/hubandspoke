@@ -42,6 +42,7 @@ import {
   creditsFor,
 } from "./metrics-provider";
 import { estimateViewsFromLikes } from "./view-estimator";
+import { viewsPatch } from "./views-source";
 import { hubspotEmailIdOf, syncHubspotNewsletterStats } from "./newsletter-drafter/hubspot-stats";
 import { beehiivPostIdOf, syncBeehiivNewsletterStats } from "./newsletter-drafter/beehiiv-stats";
 
@@ -349,10 +350,7 @@ export async function refreshItemMetrics(itemId: string): Promise<RefreshItemRes
       .update(productionItems)
       .set({
         ...(post.likes != null && { likes: post.likes }),
-        ...(derived.views != null && {
-          views: derived.views,
-          viewsEstimated: derived.estimated,
-        }),
+        ...viewsPatch(derived),
         ...publishFill(post.publishedAt),
         lastPerformanceSyncAt: new Date(),
         lastPerformanceSyncError: null,
@@ -435,10 +433,7 @@ export async function refreshItemMetrics(itemId: string): Promise<RefreshItemRes
     await db
       .update(productionItems)
       .set({
-        ...(derived.views != null && {
-          views: derived.views,
-          viewsEstimated: derived.estimated,
-        }),
+        ...viewsPatch(derived),
         ...(likes != null && { likes }),
         ...(comments != null && { comments }),
         ...(thumbnail && { thumbnail }),
@@ -484,10 +479,7 @@ export async function refreshItemMetrics(itemId: string): Promise<RefreshItemRes
     await db
       .update(productionItems)
       .set({
-        ...(derived.views != null && {
-          views: derived.views,
-          viewsEstimated: derived.estimated,
-        }),
+        ...viewsPatch(derived),
         ...(likes != null && { likes }),
         ...(comments != null && { comments }),
         ...publishFill(post.publishedAt),
@@ -531,10 +523,7 @@ export async function refreshItemMetrics(itemId: string): Promise<RefreshItemRes
     await db
       .update(productionItems)
       .set({
-        ...(derived.views != null && {
-          views: derived.views,
-          viewsEstimated: derived.estimated,
-        }),
+        ...viewsPatch(derived),
         ...(likes != null && { likes }),
         ...(comments != null && { comments }),
         ...publishFill(post.publishedAt),
@@ -578,10 +567,7 @@ export async function refreshItemMetrics(itemId: string): Promise<RefreshItemRes
     await db
       .update(productionItems)
       .set({
-        ...(derived.views != null && {
-          views: derived.views,
-          viewsEstimated: derived.estimated,
-        }),
+        ...viewsPatch(derived),
         ...(likes != null && { likes }),
         ...(comments != null && { comments }),
         ...publishFill(post.publishedAt),

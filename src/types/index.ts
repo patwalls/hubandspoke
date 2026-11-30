@@ -73,6 +73,11 @@ export interface ProductionItem {
   editorAvatarUrl: string | null;
   editorUserId: string | null;
   viewsEstimated: boolean | null;
+  /** "sprout" when views came from Sprout Social; null = SC / estimator. */
+  viewsSource?: string | null;
+  /** Unique accounts reached — Sprout only. */
+  reach?: number | null;
+  shares?: number | null;
   lastPerformanceSyncAt: string | null;
   descriptProjectId?: string | null;
   descriptProjectUrl?: string | null;

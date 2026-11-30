@@ -128,6 +128,16 @@ export const productionItems = pgTable(
       onDelete: "restrict",
     }),
     viewsEstimated: boolean("views_estimated").default(false),
+    // 'sprout' = `views` came from Sprout Social's owner-side analytics
+    // (sprout-metrics-sync) on a post type the likes-estimator would otherwise
+    // guess at (LinkedIn, Facebook, IG feed, Threads). The SC estimate paths
+    // leave such rows' views alone — see views-source.ts. NULL = SC/estimator
+    // as before.
+    viewsSource: text("views_source"),
+    // Unique accounts reached (Sprout `impressions_unique`) and shares — only
+    // Sprout supplies these; NULL for posts on accounts not connected there.
+    reach: integer("reach"),
+    shares: integer("shares"),
     lastPerformanceSyncAt: timestamp("last_performance_sync_at", {
       withTimezone: true,
     }),
@@ -2666,6 +2676,11 @@ export const accounts = pgTable(
     // discovery path). Stamped by scripts/feedhook-subscribe.mjs at cutover.
     // DARK until FEEDHOOK_SYNC_ENABLED is set — see docs/automation.md.
     feedhookSubscriptionId: text("feedhook_subscription_id"),
+    // Maps this account to a Sprout Social `customer_profile_id`. Null = not
+    // connected in Sprout (SC + estimator stay the only metrics source).
+    // Stamped by linkSproutProfiles (sprout-metrics-sync.ts) at the start of
+    // each sync run; matched by handle, native id, or post overlap.
+    sproutCustomerProfileId: text("sprout_customer_profile_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

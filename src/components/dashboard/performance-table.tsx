@@ -51,6 +51,7 @@ import {
 import type { PostType } from "@/lib/platform-field-schemas";
 import type { FormatViewBar } from "@/types";
 import { useCanEditBrand } from "@/components/brand-access";
+import { ViewsCount } from "@/components/dashboard/views-count";
 
 interface PerformanceTableProps {
   items: ProductionItem[];
@@ -1129,12 +1130,8 @@ export function PerformanceTable({ items: itemsProp, brand, formats, accounts, f
                     </td>
                   );
                 })()}
-                <td className="px-3 py-2 text-right tabular-nums text-sm text-foreground">
-                  {item.views != null ? (
-                    <span title={item.viewsEstimated ? "Estimated from likes" : undefined}>
-                      {item.viewsEstimated ? "~" : ""}{item.views.toLocaleString()}
-                    </span>
-                  ) : "-"}
+                <td className="px-3 py-2 text-left tabular-nums text-sm text-foreground">
+                  <ViewsCount views={item.views} postType={item.postType} viewsEstimated={item.viewsEstimated} viewsSource={item.viewsSource} align="left" />
                 </td>
                 <td className="px-3 py-2 text-right">
                   {(() => {

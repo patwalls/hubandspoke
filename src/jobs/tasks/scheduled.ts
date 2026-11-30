@@ -8,6 +8,8 @@ import type { Task } from "graphile-worker";
 import { syncFromNotion } from "@/lib/services/notion-sync";
 import { syncPerformanceData } from "@/lib/services/performance-decay";
 import { syncLinkMetrics } from "@/lib/services/link-metrics-sync";
+import { runSproutMetricsSync } from "@/lib/services/sprout-metrics-sync";
+import { sproutMetricsEnabled } from "@/lib/services/sprout-client";
 import { runEvergreenScan } from "@/lib/services/evergreen-scan";
 import { selectEnrichmentCandidates } from "@/lib/services/enrichment/orchestrator";
 import { selectHookCandidates } from "@/lib/services/hook-extract/orchestrator";
@@ -74,6 +76,16 @@ export const notionSyncTask: Task = timed("notion-sync", () => syncFromNotion())
 export const syncLinkMetricsTask: Task = timed("sync-link-metrics", () =>
   syncLinkMetrics()
 );
+/** Sprout Social → real views/reach/shares. Dark until SPROUT_METRICS_ENABLED. */
+export const sproutMetricsSyncTask: Task = async (_payload, helpers) => {
+  if (!sproutMetricsEnabled()) {
+    helpers.logger.info("sprout-metrics-sync skipped (SPROUT_METRICS_ENABLED off)");
+    return;
+  }
+  const start = Date.now();
+  const r = await runSproutMetricsSync();
+  helpers.logger.info(`sprout-metrics-sync ok (${Date.now() - start}ms) ${JSON.stringify(r)}`);
+};
 /**
  * Cron parent task: select pending items and enqueue one `enrich-item` child
  * per item. Returns immediately; children run in parallel up to the worker's

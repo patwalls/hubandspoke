@@ -24,9 +24,16 @@ export function viewsCaption(input: {
   viewsEstimated: boolean | null | undefined;
   likes: number | null | undefined;
   synced: boolean;
+  /** 'sprout' = owner-side impressions from Sprout Social (sprout-metrics-sync). */
+  viewsSource?: string | null;
+  /** Unique accounts reached (Sprout only). */
+  reach?: number | null;
 }): string {
   const { postType, views, viewsEstimated, likes, synced } = input;
-  if (views != null) return viewsEstimated ? "Estimated from likes" : "Reported";
+  if (views != null && input.viewsSource === "sprout") {
+    return input.reach != null ? `Impressions via Sprout · ${input.reach.toLocaleString("en-US")} reached` : "Impressions via Sprout";
+  }
+  if (views != null) return viewsEstimated ? "Estimated from likes" : input.reach != null ? `Reported · ${input.reach.toLocaleString("en-US")} reached` : "Reported";
   if (!synced) return "Not synced yet";
   if (shouldEstimate(postType)) {
     const platform = PLATFORM_LABEL[postType ?? ""] ?? "This platform";
