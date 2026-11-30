@@ -46,6 +46,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-linkedin-facebook-counted-once",
+    shippedAt: "2026-11-30T13:13:52Z",
+    kind: "fix",
+    title: "LinkedIn and Facebook posts are counted once",
+    body: "A LinkedIn or Facebook post you published by pasting its link often showed up twice: your post, plus a copy with no format that the account sync added. The copies are folded into your posts, so each one has its views and post counts aren't doubled. You may see LinkedIn and Facebook totals settle a little lower.",
+    href: "/[brand]/content",
+    screen: "/[brand]/content",
+    audience: { usersOf: ["/[brand]", "/[brand]/content", "/[brand]/production"] },
+  },
+  {
     id: "2026-11-27-design-reexport-fast",
     shippedAt: "2026-11-27T11:15:25Z",
     kind: "feature",

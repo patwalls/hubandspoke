@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { pairByPublishTime } from "./sync-publish-time-match";
+import {
+  isUnreadablePastedLink,
+  pairByPublishTime,
+  pairSyncTwins,
+} from "./sync-publish-time-match";
 
 const at = (hhmm: string) => new Date(`2026-11-29T${hhmm}:00Z`);
 
@@ -79,6 +83,86 @@ describe("pairByPublishTime", () => {
         { key: "p2", publishedAt: null },
       ],
       [{ id: "row-a", publishedAt: at("14:00") }, { id: "row-b", publishedAt: null }]
+    );
+    expect(pairs.size).toBe(0);
+  });
+});
+
+describe("isUnreadablePastedLink", () => {
+  it.each([
+    ["linkedin", "https://www.linkedin.com/feed/update/urn:li:share:7473161549969321985", true],
+    ["linkedin", "https://www.linkedin.com/feed/update/urn:li:ugcPost:7473161549969321985/", true],
+    ["linkedin", "https://lnkd.in/p/gvQibsqz", true],
+    ["linkedin", "https://www.linkedin.com/feed/update/urn:li:activity:7498772521643753472", false],
+    ["linkedin", "https://www.linkedin.com/posts/acme_slug-activity-7498772521643753472-abcd", false],
+    ["facebook_post", "https://www.facebook.com/starterstoryofficial/posts/pfbid012A681A2V7An", true],
+    ["facebook_post", "https://www.facebook.com/reel/1088828777165454/", true],
+    ["facebook_post", "https://www.facebook.com/photo?fbid=122150307453213534&set=pcb.1", true],
+    ["facebook_post", "https://www.facebook.com/share/p/1AbCdEf/", true],
+    ["facebook_post", "https://www.facebook.com/starterstoryofficial/posts/122150307453213534", false],
+    ["tiktok", "https://www.tiktok.com/@h/photo/123", false],
+    ["linkedin", null, false],
+  ])("%s %s → %s", (postType, url, expected) => {
+    expect(isUnreadablePastedLink(postType, url)).toBe(expected);
+  });
+});
+
+describe("pairSyncTwins", () => {
+  const share = "https://www.linkedin.com/feed/update/urn:li:share:1";
+
+  // The backlog M1 left behind: a pasted share link at 14:00 and the row the
+  // sync made for the same post at 14:01, both still live.
+  it("pairs a sync-made row with the pasted row it doubles", () => {
+    const pairs = pairSyncTwins(
+      "linkedin",
+      [{ id: "sync-1", publishedAt: at("14:01") }],
+      [{ id: "pasted-1", publishedAt: at("14:00"), publishedLink: share }]
+    );
+    expect(pairs.get("sync-1")).toBe("pasted-1");
+  });
+
+  // A pasted row whose link the sync reads was matched by id; a sync row next
+  // to it is someone else's post published the same minutes.
+  it("leaves a pasted row alone when the sync can read its link", () => {
+    const pairs = pairSyncTwins(
+      "linkedin",
+      [{ id: "sync-1", publishedAt: at("14:01") }],
+      [
+        {
+          id: "pasted-1",
+          publishedAt: at("14:00"),
+          publishedLink: "https://www.linkedin.com/feed/update/urn:li:activity:9",
+        },
+      ]
+    );
+    expect(pairs.size).toBe(0);
+  });
+
+  it("refuses when two sync rows sit next to one pasted row", () => {
+    const pairs = pairSyncTwins(
+      "linkedin",
+      [
+        { id: "sync-1", publishedAt: at("14:01") },
+        { id: "sync-2", publishedAt: at("14:06") },
+      ],
+      [{ id: "pasted-1", publishedAt: at("14:00"), publishedLink: share }]
+    );
+    expect(pairs.size).toBe(0);
+  });
+
+  // A readable pasted row still counts as a rival: the sync row might be its post.
+  it("refuses when a readable pasted row is also near the sync row", () => {
+    const pairs = pairSyncTwins(
+      "linkedin",
+      [{ id: "sync-1", publishedAt: at("14:01") }],
+      [
+        { id: "pasted-1", publishedAt: at("14:00"), publishedLink: share },
+        {
+          id: "pasted-2",
+          publishedAt: at("14:03"),
+          publishedLink: "https://www.linkedin.com/feed/update/urn:li:activity:9",
+        },
+      ]
     );
     expect(pairs.size).toBe(0);
   });

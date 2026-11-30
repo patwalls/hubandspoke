@@ -536,7 +536,18 @@ For each task below: **Trigger · Files · Inputs · Outputs · Downstream · Ru
   the platform's id as `platform_content_id` (its pasted link stays), so later syncs
   match it by id. Skipped when another account holds that id. Also: a fetched post with
   no id derives one from its link, and TikTok `/photo/<id>` links now yield their id
-  (`extractContentId`). Rows the sync already doubled stay doubled (M2 absorbs them).
+  (`extractContentId`).
+  Rows the sync doubled before that are folded in by `absorbSyncTwins`
+  (`src/lib/services/sync-twins-absorb.ts`), run at the start of every LinkedIn /
+  Facebook account sync (after the Facebook share-link sweep): a live sync-made row pairs
+  with a Published person-made row on the same account + post type within ±15 min,
+  one-to-one both ways (`pairSyncTwins`), and only when the person's link is a shape the
+  sync can't read (`isUnreadablePastedLink`: LinkedIn `urn:li:share|ugcPost`, lnkd.in;
+  Facebook pfbid, `/reel/<n>`, `photo?fbid=`, share links). `mergeProductionItems` with the
+  person's row as keeper (children repointed, the higher views kept, the twin soft-deleted),
+  then the keeper takes the twin's `platform_content_id`, likes/comments and sync stamp (a
+  `content_changed` event records the id). At most `MAX_TWIN_MERGES_PER_SYNC` (40) per sync;
+  idempotent (a merged twin is deleted). ~374 pairs on 2026-11-30, cleared over the first syncs.
   Read: `docs/build/sql/sync-twins.sql`.
 - **Permanent vs transient failures:** `isPermanentSyncFailure` (deactivated
   TikTok, not-found Threads, nonexistent Facebook page via SC
