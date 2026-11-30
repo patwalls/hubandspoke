@@ -46,6 +46,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-short-links-counted-once",
+    shippedAt: "2026-11-30T15:30:00Z",
+    kind: "fix",
+    title: "TikTok and LinkedIn short links find their post",
+    body: "A TikTok or LinkedIn post saved with a short share link (tiktok.com/t/… or lnkd.in/…) now gets the post's real link, so it picks up its views and the account sync stops adding a second copy. Copies already there are folded into your post.",
+    href: "/[brand]/content",
+    screen: "/[brand]/content",
+    audience: { usersOf: ["/[brand]", "/[brand]/content", "/[brand]/production"] },
+  },
+  {
     id: "2026-11-30-linkedin-facebook-counted-once",
     shippedAt: "2026-11-30T13:13:52Z",
     kind: "fix",

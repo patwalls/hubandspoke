@@ -398,3 +398,55 @@ export function looseUrlKey(url: string | null | undefined): string | null {
     return url.toLowerCase().split(/[?#]/)[0].replace(/\/+$/, "") || null;
   }
 }
+
+/**
+ * A short link a person pastes from a share sheet: TikTok `tiktok.com/t/…`,
+ * `vm.tiktok.com/…`, `vt.tiktok.com/…`, and LinkedIn `lnkd.in/…`. It names no
+ * post on its own, so the account sync can't match it to the post it fetched;
+ * `resolveShortPostLink` follows it.
+ */
+export function isShortPostLink(url: string | null | undefined): boolean {
+  if (!url) return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "vm.tiktok.com" || host === "vt.tiktok.com") return u.pathname.length > 1;
+  if (host === "tiktok.com") return /^\/t\/[^/]+/.test(u.pathname);
+  if (host === "lnkd.in") return u.pathname.length > 1;
+  return false;
+}
+
+/**
+ * The link to store for a post a short link redirected to, or null when the
+ * redirect didn't land on a post (a login wall, the home page, an article off
+ * LinkedIn), so a bad redirect never replaces a saved link. Drops the share
+ * tracking query; the path names the post.
+ *
+ *   TikTok   → https://www.tiktok.com/@<handle>/(video|photo)/<id>
+ *   LinkedIn → https://www.linkedin.com/posts/<slug>/  or  /feed/update/urn:li:…/
+ */
+export function canonicalShortLinkTarget(url: string | null | undefined): string | null {
+  if (!url) return null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  if (host === "tiktok.com" || host === "www.tiktok.com" || host === "m.tiktok.com") {
+    const m = u.pathname.match(/^\/(@[^/]+)\/(video|photo)\/(\d+)\/?$/);
+    return m ? `https://www.tiktok.com/${m[1]}/${m[2]}/${m[3]}` : null;
+  }
+  if (host === "linkedin.com" || host === "www.linkedin.com") {
+    const posts = u.pathname.match(/^\/posts\/[^/]+\/?$/);
+    if (posts) return `https://www.linkedin.com${u.pathname.replace(/\/?$/, "/")}`;
+    const urn = u.pathname.match(/^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):\d+)\/?$/);
+    return urn ? `https://www.linkedin.com/feed/update/${urn[1]}/` : null;
+  }
+  return null;
+}

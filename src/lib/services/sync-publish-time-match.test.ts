@@ -93,6 +93,9 @@ describe("isUnreadablePastedLink", () => {
     ["linkedin", "https://www.linkedin.com/feed/update/urn:li:share:7473161549969321985", true],
     ["linkedin", "https://www.linkedin.com/feed/update/urn:li:ugcPost:7473161549969321985/", true],
     ["linkedin", "https://lnkd.in/p/gvQibsqz", true],
+    // What an lnkd.in link resolves to (M3): still no id the sync reads.
+    ["linkedin", "https://www.linkedin.com/posts/sajadib_most-people-use-gemini-notebook-like-a-fancy-ugcPost-7501322096766177280-zfhU/", true],
+    ["linkedin", "https://www.linkedin.com/posts/starter-story_foo-activity-7401234567890123456-AbCd/", false],
     ["linkedin", "https://www.linkedin.com/feed/update/urn:li:activity:7498772521643753472", false],
     ["linkedin", "https://www.linkedin.com/posts/acme_slug-activity-7498772521643753472-abcd", false],
     ["facebook_post", "https://www.facebook.com/starterstoryofficial/posts/pfbid012A681A2V7An", true],
