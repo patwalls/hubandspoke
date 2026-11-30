@@ -9,6 +9,9 @@
  * sync's numbers and the platform's id (so later syncs find it by id), and the
  * sync-made row is merged away (soft-deleted, children repointed).
  *
+ * LinkedIn pairs by the time inside the ids first (M5, linkedin-id-time.ts):
+ * exact, so it settles the posts publish time skipped as ambiguous.
+ *
  * Runs at the start of each LinkedIn / Facebook account sync, bounded per run;
  * a backlog clears over the next syncs. Idempotent: a merged twin is deleted,
  * so it can't pair again.
@@ -18,6 +21,7 @@ import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { productionItems } from "@/lib/db/schema";
 import { mergeProductionItems } from "@/lib/services/merge-production-items";
+import { linkedInIdTimesDisagree, pairByLinkedInIdTime } from "@/lib/services/linkedin-id-time";
 import { recordContentChanges } from "@/lib/services/content-revisions";
 import {
   pairSyncTwins,
@@ -44,6 +48,7 @@ export async function absorbSyncTwins(accountId: string): Promise<TwinSweepResul
       status: productionItems.status,
       publishedAt: productionItems.publishedAt,
       publishedLink: productionItems.publishedLink,
+      platformContentId: productionItems.platformContentId,
     })
     .from(productionItems)
     .where(
@@ -66,7 +71,36 @@ export async function absorbSyncTwins(accountId: string): Promise<TwinSweepResul
     );
     if (syncRows.length === 0 || pastedRows.length === 0) continue;
 
-    const pairs = pairSyncTwins(postType, syncRows, pastedRows);
+    // LinkedIn: the time inside the ids first (exact; linkedin-id-time.ts),
+    // then publish time for what's left.
+    const pairs = new Map<string, string>();
+    if (postType === "linkedin") {
+      for (const [twinId, keeperId] of pairByLinkedInIdTime(
+        syncRows.map((r) => ({ key: r.id, linkedInId: r.platformContentId })),
+        pastedRows
+      )) {
+        pairs.set(twinId, keeperId);
+      }
+    }
+    const claimed = new Set(pairs.values());
+    const syncById = new Map(syncRows.map((r) => [r.id, r]));
+    const pastedById = new Map(pastedRows.map((r) => [r.id, r]));
+    for (const [twinId, keeperId] of pairSyncTwins(
+      postType,
+      syncRows.filter((r) => !pairs.has(r.id)),
+      pastedRows.filter((r) => !claimed.has(r.id))
+    )) {
+      if (
+        postType === "linkedin" &&
+        linkedInIdTimesDisagree(
+          syncById.get(twinId)?.platformContentId,
+          pastedById.get(keeperId)?.publishedLink
+        )
+      ) {
+        continue;
+      }
+      pairs.set(twinId, keeperId);
+    }
     for (const [twinId, keeperId] of pairs) {
       if (result.merged + result.failed >= MAX_TWIN_MERGES_PER_SYNC) break;
       try {

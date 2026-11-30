@@ -46,6 +46,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-linkedin-twins-by-id",
+    shippedAt: "2026-11-30T16:26:28Z",
+    kind: "fix",
+    title: "More LinkedIn posts counted once",
+    body: "Some LinkedIn posts still showed up twice when another post went out a few minutes before or after. Each one is now matched to its own copy, so those copies are folded into your posts too. LinkedIn totals may settle a little lower.",
+    href: "/[brand]/content",
+    screen: "/[brand]/content",
+    audience: { usersOf: ["/[brand]", "/[brand]/content", "/[brand]/production"] },
+  },
+  {
     id: "2026-11-30-short-links-counted-once",
     shippedAt: "2026-11-30T15:30:00Z",
     kind: "fix",
