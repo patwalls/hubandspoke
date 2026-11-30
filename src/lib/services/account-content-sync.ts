@@ -27,7 +27,7 @@
 
 import { db } from "@/lib/db";
 import { productionItems, syncLogs, accounts, brands } from "@/lib/db/schema";
-import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or } from "drizzle-orm";
+import { and, eq, gte, ilike, inArray, isNotNull, isNull, lte, ne, notInArray, or } from "drizzle-orm";
 import { resolveEditor } from "@/lib/services/assignees";
 import { generateUtmCampaign } from "@/lib/utm-campaign";
 import { findCrossAccountDuplicate } from "@/lib/services/production-items-dedup";
@@ -50,6 +50,7 @@ import {
 } from "@/lib/services/sync-publish-time-match";
 import { reconcileFacebookShareLinks } from "@/lib/services/facebook-share-links";
 import { absorbSyncTwins } from "@/lib/services/sync-twins-absorb";
+import { linkedInIdTimesDisagree, pairByLinkedInIdTime } from "@/lib/services/linkedin-id-time";
 import { reconcileShortPostLinks } from "@/lib/services/short-post-links";
 import { estimateViewsFromLikes } from "@/lib/services/view-estimator";
 
@@ -1026,6 +1027,7 @@ async function claimPastedRowsByPublishTime(
       id: productionItems.id,
       postType: productionItems.postType,
       publishedAt: productionItems.publishedAt,
+      publishedLink: productionItems.publishedLink,
     })
     .from(productionItems)
     .where(
@@ -1047,6 +1049,46 @@ async function claimPastedRowsByPublishTime(
 
   const unmatchedKeys = new Set(unmatched.map((i) => i.platformContentId));
   const pairs = new Map<string, string>();
+
+  // LinkedIn first: the time inside the ids is exact where publish time
+  // isn't (linkedin-id-time.ts). Not bounded by publish time, so a row whose
+  // published_at is off still pairs.
+  const linkedIn = items.filter((i) => i.postType === "linkedin" && i.platformContentId);
+  if (linkedIn.some((i) => unmatchedKeys.has(i.platformContentId))) {
+    const linkedInRows = await db
+      .select({ id: productionItems.id, publishedLink: productionItems.publishedLink })
+      .from(productionItems)
+      .where(
+        and(
+          eq(productionItems.accountId, accountId),
+          eq(productionItems.postType, "linkedin"),
+          eq(productionItems.status, "Published"),
+          isNull(productionItems.deletedAt),
+          isNotNull(productionItems.createdVia),
+          ne(productionItems.createdVia, "sync:account-content"),
+          or(
+            isNull(productionItems.platformContentId),
+            notInArray(productionItems.platformContentId, incomingIds)
+          ),
+          or(
+            ilike(productionItems.publishedLink, "%urn%li%share%"),
+            ilike(productionItems.publishedLink, "%urn%li%ugcPost%"),
+            ilike(productionItems.publishedLink, "%-share-%"),
+            ilike(productionItems.publishedLink, "%-ugcPost-%")
+          )
+        )
+      );
+    const found = pairByLinkedInIdTime(
+      linkedIn.map((i) => ({ key: i.platformContentId, linkedInId: i.platformContentId })),
+      linkedInRows.filter((r) => !matchedRowIds.has(r.id))
+    );
+    for (const [key, rowId] of found) {
+      if (!unmatchedKeys.has(key)) continue;
+      pairs.set(key, rowId);
+      matchedRowIds.add(rowId);
+    }
+  }
+
   for (const postType of PUBLISH_TIME_MATCH_POST_TYPES) {
     // Every fetched post counts as a rival, matched or not: a pasted row the
     // sync already doubled sits next to its own post, and must not be handed
@@ -1057,7 +1099,12 @@ async function claimPastedRowsByPublishTime(
         .map((i) => ({ key: i.platformContentId, publishedAt: i.publishedAt })),
       rows.filter((r) => r.postType === postType && !matchedRowIds.has(r.id))
     );
-    for (const [key, rowId] of found) if (unmatchedKeys.has(key)) pairs.set(key, rowId);
+    const linkById = new Map(rows.map((r) => [r.id, r.publishedLink]));
+    for (const [key, rowId] of found) {
+      if (!unmatchedKeys.has(key) || pairs.has(key)) continue;
+      if (postType === "linkedin" && linkedInIdTimesDisagree(key, linkById.get(rowId))) continue;
+      pairs.set(key, rowId);
+    }
   }
   return pairs;
 }

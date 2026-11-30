@@ -97,3 +97,77 @@ describe("absorbSyncTwins", () => {
     expect((await row(other.id)).deletedAt).toBeNull();
   });
 });
+
+/** A LinkedIn id made at `ms` (epoch), with random low bits so ids never collide. */
+const idAt = (ms: number) =>
+  ((BigInt(ms) << BigInt(22)) + BigInt(Math.floor(Math.random() * 4_000_000))).toString();
+/** A unique, realistic id time for this test (2026-11, spread out per call). */
+const baseMs = () => Date.parse("2026-11-01T00:00:00Z") + Math.floor(Math.random() * 25 * 86_400_000);
+
+async function linkedInAccount() {
+  return createTestAccount({
+    platform: "linkedin",
+    isActive: true,
+    url: `https://www.linkedin.com/company/vitest-${uniq()}/`,
+  });
+}
+
+function pastedRow(accountId: string, publishedAt: Date, shareId: string, title: string) {
+  return createTestProductionItem({
+    accountId,
+    postType: "linkedin",
+    createdVia: "api:cross-post",
+    status: "Published",
+    title,
+    publishedAt,
+    publishedLink: `https://www.linkedin.com/feed/update/urn:li:ugcPost:${shareId}`,
+    platformContentId: null,
+  });
+}
+
+function syncRow(accountId: string, publishedAt: Date, activityId: string) {
+  return createTestProductionItem({
+    accountId,
+    postType: "linkedin",
+    createdVia: "sync:account-content",
+    status: "Published",
+    format: null,
+    publishedAt,
+    publishedLink: `https://www.linkedin.com/posts/vitest_slug-activity-${activityId}-abcd`,
+    platformContentId: activityId,
+  });
+}
+
+// M5, 2026-11-30: ~40 LinkedIn twins M2 skipped because another post was
+// published within 15 min. The time inside the ids pairs them exactly.
+describe("absorbSyncTwins: LinkedIn by the time inside the ids", () => {
+  it("pairs two posts published minutes apart, each with its own twin", async () => {
+    const acct = await linkedInAccount();
+    const t = baseMs();
+    const at = new Date(t);
+    const a = await pastedRow(acct.id, at, idAt(t), "Post A");
+    const b = await pastedRow(acct.id, new Date(t + 3 * 60_000), idAt(t + 7 * 60_000), "Post B");
+    const aTwinId = idAt(t + 400);
+    const bTwinId = idAt(t + 7 * 60_000 + 650);
+    const aTwin = await syncRow(acct.id, new Date(t + 60_000), aTwinId);
+    const bTwin = await syncRow(acct.id, new Date(t + 2 * 60_000), bTwinId);
+
+    expect(await absorbSyncTwins(acct.id)).toEqual({ merged: 2, failed: 0 });
+
+    expect((await row(a.id)).platformContentId).toBe(aTwinId);
+    expect((await row(b.id)).platformContentId).toBe(bTwinId);
+    expect((await row(aTwin.id)).deletedAt).not.toBeNull();
+    expect((await row(bTwin.id)).deletedAt).not.toBeNull();
+  });
+
+  it("never merges posts whose ids are minutes apart, however close their publish times", async () => {
+    const acct = await linkedInAccount();
+    const t = baseMs();
+    const pasted = await pastedRow(acct.id, new Date(t), idAt(t), "Ben's story");
+    const other = await syncRow(acct.id, new Date(t + 2 * 60_000), idAt(t + 6 * 60_000));
+
+    expect(await absorbSyncTwins(acct.id)).toEqual({ merged: 0, failed: 0 });
+    expect((await row(other.id)).deletedAt).toBeNull();
+    expect((await row(pasted.id)).platformContentId).toBeNull();
+  });
+});

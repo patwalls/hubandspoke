@@ -549,6 +549,20 @@ For each task below: **Trigger · Files · Inputs · Outputs · Downstream · Ru
   `content_changed` event records the id). At most `MAX_TWIN_MERGES_PER_SYNC` (40) per sync;
   idempotent (a merged twin is deleted). ~374 pairs on 2026-11-30, cleared over the first syncs.
   Read: `docs/build/sql/sync-twins.sql`.
+- **LinkedIn by the time inside the ids (2026-11-30, one-post-one-row M5):** every
+  LinkedIn id carries the ms it was made (`id >> 22`), and a post's `activity` (what the
+  sync gets) is made right after its `share`/`ugcPost` (what a pasted link names). On prod,
+  179 pasted↔synced pairs within 60 s were all the same post (a model compared the team's
+  title with the scraped caption; under 1 s: 175, 5–11 s: 4); none fell between 11 s and
+  6 min; 37 of 38 pairs 1 min – 1 h apart were different posts. So
+  `pairByLinkedInIdTime` (`src/lib/services/linkedin-id-time.ts`) pairs within 60 s,
+  same account, one-to-one both ways, and runs FIRST in both places: the live claim in
+  `upsertItems` (`claimPastedRowsByPublishTime`; not bounded by publish time) and
+  `absorbSyncTwins`. Publish-time pairing then handles only what's left, and for LinkedIn
+  it's vetoed (`linkedInIdTimesDisagree`) when both ids are readable and over 60 s apart.
+  This settles the twins M2 skipped as ambiguous (another post within 15 min). Dry run on
+  prod before shipping: 139 merges, all judged the same post. Read:
+  `docs/build/sql/linkedin-id-twins.sql`.
 - **Short links (2026-11-30, one-post-one-row M3):** a TikTok or LinkedIn sync first runs
   `reconcileShortPostLinks` (`src/lib/services/short-post-links.ts`) on rows saved with a
   share-sheet short link (`tiktok.com/t/…`, `vm.`/`vt.tiktok.com`, `lnkd.in/…`) and no

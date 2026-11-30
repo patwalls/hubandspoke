@@ -299,4 +299,45 @@ describe("syncAccountContent — LinkedIn post pasted under another id", () => {
     expect(rows[0].format).toBe("Instagram PLAYBOOK");
     expect(rows[0].publishedLink).toContain(`urn:li:share:${shareId}`);
   });
+
+  // M5: two posts minutes apart are ambiguous by publish time; the time
+  // inside the ids tells each one its own row.
+  it("claims each of two posts published minutes apart by the time in their ids", async () => {
+    const sfx = Date.now().toString();
+    const acct = await createTestAccount({
+      platform: "linkedin",
+      isActive: true,
+      url: `https://www.linkedin.com/company/vitest-${sfx}/`,
+    });
+    const t = Date.parse("2026-11-01T00:00:00Z") + Math.floor(Math.random() * 25 * 86_400_000);
+    const idAt = (ms: number) =>
+      ((BigInt(ms) << BigInt(22)) + BigInt(Math.floor(Math.random() * 4_000_000))).toString();
+    const mk = (title: string, shareId: string, at: number) =>
+      createTestProductionItem({
+        accountId: acct.id,
+        postType: "linkedin",
+        createdVia: "api:cross-post",
+        status: "Published",
+        title,
+        publishedAt: new Date(at),
+        publishedLink: `https://www.linkedin.com/feed/update/urn:li:share:${shareId}`,
+        platformContentId: null,
+      });
+    const a = await mk("Post A", idAt(t), t);
+    const b = await mk("Post B", idAt(t + 5 * 60_000), t + 4 * 60_000);
+    const aId = idAt(t + 300);
+    const bId = idAt(t + 5 * 60_000 + 500);
+    stubLinkedIn([
+      { id: aId, url: `https://www.linkedin.com/posts/v_a-activity-${aId}-x`, text: "A", datePublished: new Date(t + 2 * 60_000).toISOString() },
+      { id: bId, url: `https://www.linkedin.com/posts/v_b-activity-${bId}-x`, text: "B", datePublished: new Date(t + 3 * 60_000).toISOString() },
+    ]);
+
+    const result = await syncAccountContent(acct.id, { mode: "latest" });
+    expect(result.created).toBe(0);
+
+    const rows = await db.select().from(productionItems).where(eq(productionItems.accountId, acct.id));
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.id === a.id)?.platformContentId).toBe(aId);
+    expect(rows.find((r) => r.id === b.id)?.platformContentId).toBe(bId);
+  });
 });
