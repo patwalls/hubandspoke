@@ -6,4 +6,6 @@
 export const HINT_CARDS = {
   /** In Production: the "Quick review" label on Review rows. */
   quickReview: "2026-11-21-peek-approve",
+  /** Post page: "Copy caption" under the caption (0 uses in its first week). */
+  copyCaption: "2026-11-22-publish-kit-on-post",
 } as const;
