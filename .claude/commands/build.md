@@ -74,6 +74,11 @@ want, and really anticipate based on data … and more research about what other
   **that lap** (§2). Parked projects wait in a line. Any project lap where a parked project's data
   has arrived, it goes back to active as soon as the current active project parks or finishes.
   Keep one `Status: candidate` project with its evidence written, so a park never costs a lap of research.
+  **Every polish lap leaves one written** if none is on file. When every project is parked or measuring
+  and no candidate exists, the outward read (§1b) is where the next project comes from — never skip it
+  then (retro 2026-11-29: 4 laps no-op'd 11-22..29 on "every project parked, no candidate" because each
+  skipped the outward read and re-mined the same saturated internal data; the 11-30 lap read outward
+  first and shipped a new project's M1).
 - **What ambitious means here.** The test: would the people who live in this app all day say
   "whoa" or "fine"? Ambitious = it removes a step they repeat dozens of times a day, answers a
   question they currently answer by hand (what's waiting on me, what's performing, what to cut
@@ -204,6 +209,10 @@ cheaper next lap than a new one: a way in from a screen they do open, or a lesso
 
 ## 1b. Look outward (≤15 minutes; once a week — the first lap on a Monday — 40 minutes)
 
+**No project buildable and no `Status: candidate` file? Then this read is not optional and comes
+before more internal digging:** 25 minutes, aimed at the screens people open most (from §1), and it
+ends with a candidate written (§0 evidence) that this lap builds milestone 1 of.
+
 What the best tools for this job ship and what their users ask for. Rotate a few per lap:
 - clip/repurposing: Opus Clip, Descript, Riverside, CapCut, Submagic, Vizard, Klap
 - design/social: Canva, Later, Buffer, Hootsuite, Sprout Social, Planable, Metricool, Typefully
@@ -228,9 +237,14 @@ one in this order:
 3. otherwise the best scout.md lead with usage evidence: write the §0 evidence in about 15
    minutes and build milestone 1.
 
-Settle this before the outward read; that read is the part to skip when time is short. If milestone 1
+Settle this before the outward read. When time is short the outward read is the part to skip —
+**except when nothing is buildable and no candidate is on file**: then step 3 starts with the outward
+read (§1b), not another pass over the same internal reads. Internal leads get 20 minutes at most;
+the outward read then turns the best idea that fits a screen people open daily into the candidate
+and milestone 1. If milestone 1
 of the new project is too big for the time left, split off a smaller first step that ships today.
-"No-op: the project is waiting on data" is never a lap result. The only time a project lap ships
+"No-op: the project is waiting on data" and "no-op: every project parked, no candidate" are never
+lap results. The only time a project lap ships
 nothing is the clock (§⏱), with the work-in-progress branch named in `--next`.
 
 **Polish lap** (the third): the best candidate that is
@@ -309,6 +323,7 @@ loops emit --loop hubandspoke-build --status done \
   [--blocked "<the one thing only Pat can do, plain words>"]
 ```
 
+A `no-op` is only for `paused`, `throttled` or the clock — never because every project is parked.
 No `--wake-in` (the tick owns the schedule). Emit before ending; ending your turn ends the lap.
 Never build two features in one lap, never spend money, never change a model or provider setting,
 never push `main`.
