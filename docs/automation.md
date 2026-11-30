@@ -559,7 +559,7 @@ For each task below: **Trigger · Files · Inputs · Outputs · Downstream · Ru
   holding that id is merged into the saved row (as with Facebook share links); a row a
   person made keeps the id and the saved row gets only the link. Redirects that don't land
   on a post (login wall, home page) leave the row as it is and retry next sync; failures
-  never fail the sync. LinkedIn `ugcPost` slugs still carry no id the sync uses, so
+  never fail the sync. A redirect to `/@/video/<id>` (no handle; older links) stores `tiktok.com/video/<id>`. LinkedIn `ugcPost` slugs still carry no id the sync uses, so
   `absorbSyncTwins` (which runs after) still pairs them by publish time. 65 TikTok + 8
   LinkedIn rows on 2026-11-30; 21 of the TikToks had a sync-made twin.
 - **Permanent vs transient failures:** `isPermanentSyncFailure` (deactivated

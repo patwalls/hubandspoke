@@ -427,6 +427,7 @@ export function isShortPostLink(url: string | null | undefined): boolean {
  * tracking query; the path names the post.
  *
  *   TikTok   → https://www.tiktok.com/@<handle>/(video|photo)/<id>
+ *              (`/video/<id>` when the redirect had no handle)
  *   LinkedIn → https://www.linkedin.com/posts/<slug>/  or  /feed/update/urn:li:…/
  */
 export function canonicalShortLinkTarget(url: string | null | undefined): string | null {
@@ -439,8 +440,12 @@ export function canonicalShortLinkTarget(url: string | null | undefined): string
   }
   const host = u.hostname.toLowerCase();
   if (host === "tiktok.com" || host === "www.tiktok.com" || host === "m.tiktok.com") {
-    const m = u.pathname.match(/^\/(@[^/]+)\/(video|photo)\/(\d+)\/?$/);
-    return m ? `https://www.tiktok.com/${m[1]}/${m[2]}/${m[3]}` : null;
+    // Older share links land on `/@/video/<id>` (no handle); the id still names it.
+    const m = u.pathname.match(/^\/@([^/]*)\/(video|photo)\/(\d+)\/?$/);
+    if (!m) return null;
+    return m[1]
+      ? `https://www.tiktok.com/@${m[1]}/${m[2]}/${m[3]}`
+      : `https://www.tiktok.com/${m[2]}/${m[3]}`;
   }
   if (host === "linkedin.com" || host === "www.linkedin.com") {
     const posts = u.pathname.match(/^\/posts\/[^/]+\/?$/);

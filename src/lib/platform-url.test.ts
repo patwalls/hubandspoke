@@ -217,6 +217,15 @@ describe("canonicalShortLinkTarget", () => {
     ).toBe("https://www.tiktok.com/@starterstory/video/7711796285216492814");
   });
 
+  // Prod, 2026-11-30: 8 July /t/ links land on /@/video/<id>, no handle.
+  it("keeps the post id when TikTok's redirect has an empty handle", () => {
+    const url = canonicalShortLinkTarget(
+      "https://www.tiktok.com/@/video/7644356914666622222?_r=1&utm_source=short_fallback&share_app_id=1233"
+    );
+    expect(url).toBe("https://www.tiktok.com/video/7644356914666622222");
+    expect(derivePlatformContentId("tiktok", url)).toBe("7644356914666622222");
+  });
+
   it("drops LinkedIn's share tracking and keeps the post slug", () => {
     expect(
       canonicalShortLinkTarget(
