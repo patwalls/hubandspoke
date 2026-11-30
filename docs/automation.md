@@ -549,6 +549,19 @@ For each task below: **Trigger · Files · Inputs · Outputs · Downstream · Ru
   `content_changed` event records the id). At most `MAX_TWIN_MERGES_PER_SYNC` (40) per sync;
   idempotent (a merged twin is deleted). ~374 pairs on 2026-11-30, cleared over the first syncs.
   Read: `docs/build/sql/sync-twins.sql`.
+- **Short links (2026-11-30, one-post-one-row M3):** a TikTok or LinkedIn sync first runs
+  `reconcileShortPostLinks` (`src/lib/services/short-post-links.ts`) on rows saved with a
+  share-sheet short link (`tiktok.com/t/…`, `vm.`/`vt.tiktok.com`, `lnkd.in/…`) and no
+  `platform_content_id`, up to 40 per sync, newest first. A free GET with
+  `redirect: "manual"` follows up to 4 hops; the row takes the post's link with the share
+  query dropped (`canonicalShortLinkTarget`) and, when the link names one, its id (TikTok
+  `/video|photo/<id>`, LinkedIn `activity-<id>`). A live row the sync made on this account
+  holding that id is merged into the saved row (as with Facebook share links); a row a
+  person made keeps the id and the saved row gets only the link. Redirects that don't land
+  on a post (login wall, home page) leave the row as it is and retry next sync; failures
+  never fail the sync. LinkedIn `ugcPost` slugs still carry no id the sync uses, so
+  `absorbSyncTwins` (which runs after) still pairs them by publish time. 65 TikTok + 8
+  LinkedIn rows on 2026-11-30; 21 of the TikToks had a sync-made twin.
 - **Permanent vs transient failures:** `isPermanentSyncFailure` (deactivated
   TikTok, not-found Threads, nonexistent Facebook page via SC
   `accountDoesNotExist:true`, personal-profile LinkedIn URL) flips the account

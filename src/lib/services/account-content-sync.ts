@@ -50,6 +50,7 @@ import {
 } from "@/lib/services/sync-publish-time-match";
 import { reconcileFacebookShareLinks } from "@/lib/services/facebook-share-links";
 import { absorbSyncTwins } from "@/lib/services/sync-twins-absorb";
+import { reconcileShortPostLinks } from "@/lib/services/short-post-links";
 import { estimateViewsFromLikes } from "@/lib/services/view-estimator";
 
 // ─── Support matrix ───────────────────────────────────────────────────────
@@ -1401,6 +1402,11 @@ export async function syncAccountContent(
         break;
       }
       case "tiktok": {
+        // Before the upsert: a pasted tiktok.com/t/ link has to be the post's
+        // real link (and id) by the time incoming posts are matched.
+        await reconcileShortPostLinks(accountId, "tiktok").catch((err) => {
+          console.error("[short-post-links] sweep failed", err);
+        });
         const r = await fetchTikTokVideosPaged(row.handle, maxPages);
         fetched.push(...r.items);
         credits += r.credits;
@@ -1426,8 +1432,13 @@ export async function syncAccountContent(
             "LinkedIn personal profiles don't support content sync — account available for routing only";
           return result;
         }
-        // Rows an earlier sync doubled (pasted share/ugcPost links) fold
-        // into the person's row before incoming posts are matched.
+        // lnkd.in links become the post's real link first (an activity link
+        // then matches by id). Rows an earlier sync doubled (pasted
+        // share/ugcPost links) fold into the person's row before incoming
+        // posts are matched.
+        await reconcileShortPostLinks(accountId, "linkedin").catch((err) => {
+          console.error("[short-post-links] sweep failed", err);
+        });
         await absorbSyncTwins(accountId).catch((err) => {
           console.error("[sync-twins] sweep failed", err);
         });

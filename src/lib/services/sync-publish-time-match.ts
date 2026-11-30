@@ -64,7 +64,8 @@ export function pairByPublishTime(
 
 /**
  * A pasted link the sync can never turn into its own id: LinkedIn
- * `urn:li:share:` / `urn:li:ugcPost:` and lnkd.in short links; Facebook
+ * `urn:li:share:` / `urn:li:ugcPost:` (also as a `/posts/…-ugcPost-<n>` slug) and
+ * lnkd.in short links; Facebook
  * `/posts/pfbid…`, `/reel/<n>`, `photo?fbid=` and share links. Structural URL
  * shapes only. In Nov 2026 every pasted row with a sync-made twin had one.
  */
@@ -74,7 +75,12 @@ export function isUnreadablePastedLink(
 ): boolean {
   if (!url) return false;
   if (postType === "linkedin") {
-    return /urn:li:(share|ugcPost):/i.test(url) || /(^|\/\/)(www\.)?lnkd\.in\//i.test(url);
+    return (
+      /urn:li:(share|ugcPost):/i.test(url) ||
+      /(^|\/\/)(www\.)?lnkd\.in\//i.test(url) ||
+      // A followed lnkd.in link: /posts/<slug>-ugcPost-<n>-<x>/ (M3).
+      /linkedin\.com\/posts\/[^/?#]*-(share|ugcPost)-\d+/i.test(url)
+    );
   }
   if (postType === "facebook_post") {
     return (

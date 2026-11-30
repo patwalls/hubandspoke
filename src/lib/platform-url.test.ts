@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   canonicalFacebookPostUrl,
+  canonicalShortLinkTarget,
   derivePlatformContentId,
+  isShortPostLink,
   isFacebookShareLink,
   looseUrlKey,
   parseLinkedInAccountInput,
@@ -177,5 +179,70 @@ describe("Facebook share links", () => {
     const b = looseUrlKey("https://www.facebook.com/photo.php?fbid=2&set=a.9");
     expect(a).not.toBe(b);
     expect(a).toBe(looseUrlKey("https://www.facebook.com/photo.php?fbid=1"));
+  });
+});
+
+// Real prod shapes, 2026-11-30: 65 Starter Story TikToks pasted as /t/ links,
+// 8 LinkedIn posts as lnkd.in/p/, none carrying a post id.
+describe("isShortPostLink", () => {
+  it.each([
+    ["https://www.tiktok.com/t/ZTP3REfae/", true],
+    ["https://vm.tiktok.com/ZMabc123/", true],
+    ["https://vt.tiktok.com/ZSabc123/", true],
+    ["https://lnkd.in/p/gFMzWTm8", true],
+    ["https://lnkd.in/eQx-7abc", true],
+    ["https://www.tiktok.com/@starterstory/video/7711796285216492814", false],
+    ["https://www.tiktok.com/@starterstory", false],
+    ["https://lnkd.in/", false],
+    ["https://www.linkedin.com/feed/update/urn:li:activity:7473161549969321985/", false],
+    ["not a url", false],
+    [null, false],
+  ])("%s → %s", (url, expected) => {
+    expect(isShortPostLink(url)).toBe(expected);
+  });
+});
+
+describe("canonicalShortLinkTarget", () => {
+  it("keeps a TikTok photo post's path and drops the share query", () => {
+    const url = canonicalShortLinkTarget(
+      "https://www.tiktok.com/@starterstory/photo/7713683834235145485?_r=1&_t=ZT-9BokxQRqbGA"
+    );
+    expect(url).toBe("https://www.tiktok.com/@starterstory/photo/7713683834235145485");
+    expect(derivePlatformContentId("tiktok", url)).toBe("7713683834235145485");
+  });
+
+  it("keeps a TikTok video post", () => {
+    expect(
+      canonicalShortLinkTarget("https://m.tiktok.com/@starterstory/video/7711796285216492814/?is_from_webapp=1")
+    ).toBe("https://www.tiktok.com/@starterstory/video/7711796285216492814");
+  });
+
+  it("drops LinkedIn's share tracking and keeps the post slug", () => {
+    expect(
+      canonicalShortLinkTarget(
+        "https://www.linkedin.com/posts/sajadib_most-people-use-gemini-notebook-like-a-fancy-ugcPost-7501322096766177280-zfhU/?utm_source=share&utm_medium=member_desktop&rcm=ACoAAA"
+      )
+    ).toBe(
+      "https://www.linkedin.com/posts/sajadib_most-people-use-gemini-notebook-like-a-fancy-ugcPost-7501322096766177280-zfhU/"
+    );
+  });
+
+  it("a LinkedIn activity slug yields the id the sync uses", () => {
+    const url = canonicalShortLinkTarget(
+      "https://www.linkedin.com/posts/starter-story_foo-activity-7401234567890123456-AbCd?utm_source=share"
+    );
+    expect(derivePlatformContentId("linkedin", url)).toBe("7401234567890123456");
+  });
+
+  it.each([
+    "https://www.tiktok.com/",
+    "https://www.tiktok.com/login?redirect=x",
+    "https://www.tiktok.com/@starterstory",
+    "https://www.linkedin.com/authwall?trk=x",
+    "https://www.linkedin.com/safety/go?url=https%3A%2F%2Fexample.com",
+    "https://example.com/some-article",
+    "https://www.tiktok.com/t/ZTP3REfae/",
+  ])("a redirect that isn't a post (%s) gives null", (url) => {
+    expect(canonicalShortLinkTarget(url)).toBeNull();
   });
 });
