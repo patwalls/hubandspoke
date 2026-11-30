@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { useCanEditBrand } from "@/components/brand-access";
 import { EditableField } from "./editable-field";
 import { CopyTextButton } from "./copy-text-button";
+import { HINT_CARDS } from "@/lib/whats-new/hint-ids";
 import { SocialEmbedHeader } from "./social-embed-header";
 import type { SimulatorProps } from "./simulator-types";
 import type { PreviewData } from "./resolve-preview-data";
@@ -127,7 +128,7 @@ export function CaptionPanel({
           draftAlgorithmRunning && "opacity-60",
         )}
       />
-      <CopyTextButton value={value} />
+      <CopyTextButton value={value} hint={HINT_CARDS.copyCaption} />
     </div>
   );
 }
@@ -216,7 +217,7 @@ function IgEmbedCaption({
           )}
         />
       </div>
-      <CopyTextButton value={value} />
+      <CopyTextButton value={value} hint={HINT_CARDS.copyCaption} />
     </div>
   );
 }

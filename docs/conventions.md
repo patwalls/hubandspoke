@@ -576,7 +576,7 @@ errors go to the self-hosted GlitchTip), so Dependabot and fork PRs run it too.
   together — still, one card per thing people would notice; tweaks to a feature ship without one.
 - **Mark the control in place when it's a new control on a screen people already use.** Add the card's id
   to `HINT_CARDS` (`src/lib/whats-new/hint-ids.ts`), put `<NewPill id={HINT_CARDS.x} />` inside or beside
-  the control, and call `markHintUsed(HINT_CARDS.x)` from its click. A small "New" shows once per page (the
+  the control, and call `markHintUsed(HINT_CARDS.x)` from its click (a copy link: `<CopyTextButton hint={HINT_CARDS.x} />` does both). A small "New" shows once per page (the
   first instance that mounts) for the card's first 14 days, until the control is used or it has been seen
   on 3 visits (10-minute stretches) — per browser, `src/lib/whats-new/new-hint.ts`. Mark: `whats-new:pill:<id>`.
   The pill is `aria-hidden`, so the control's accessible name doesn't change. Why: the pop-up's cards got no
