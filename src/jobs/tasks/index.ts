@@ -127,6 +127,7 @@ import {
   typefullyCreateDraftTask,
   type TypefullyCreateDraftPayload,
 } from "./typefully-create-draft";
+import { typefullySweepTask } from "./typefully-sweep";
 import {
   generateInstagramCaptionTask,
   type GenerateInstagramCaptionPayload,
@@ -216,6 +217,7 @@ export interface TaskPayloads {
   "schedule-reconcile-sweep": Record<string, never>;
   "schedule-nodate-sweep": Record<string, never>;
   "publish-live-sweep": Record<string, never>;
+  "typefully-sweep": Record<string, never>;
   "threshold-monitor-sweep": Record<string, never>;
   "daily-scorecard-email": Record<string, never>;
   "my-work-digest": Record<string, never>;
@@ -303,6 +305,7 @@ export const taskList: Record<keyof TaskPayloads, Task> = {
   "schedule-reconcile-sweep": scheduleReconcileSweepTask,
   "schedule-nodate-sweep": scheduleNodateSweepTask,
   "publish-live-sweep": publishLiveSweepTask,
+  "typefully-sweep": typefullySweepTask,
   "threshold-monitor-sweep": thresholdMonitorSweepTask,
   "daily-scorecard-email": dailyScorecardEmailTask,
   "my-work-digest": myWorkDigestTask,

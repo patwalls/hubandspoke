@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { productionItems } from "@/lib/db/schema";
-import { verifyTypefullySignature } from "@/lib/typefully";
+import { verifyTypefullySignature, type TypefullyDraft } from "@/lib/typefully";
+import { syncTypefullyPublished } from "@/lib/services/typefully-sync";
+import { invalidateReportCaches } from "@/lib/invalidate-report-caches";
 
 // Short SHA-256 prefix of the secret. Lets us tell two configured secrets
 // apart in logs (so we can spot a Typefully-side rotation) without
@@ -29,6 +31,12 @@ interface TypefullyWebhookPayload {
   published_at?: string | null;
   share_url?: string | null;
   private_url?: string | null;
+  social_set_id?: number;
+  x_published_url?: string | null;
+  linkedin_published_url?: string | null;
+  // Typefully's v2 docs show `{ event, data: {...draft} }`; deliveries seen
+  // 2026-05-10 were flat. Accept both.
+  data?: Omit<TypefullyWebhookPayload, "event" | "data">;
 }
 
 /**
@@ -88,12 +96,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
 
-  let payload: TypefullyWebhookPayload;
+  let envelope: TypefullyWebhookPayload;
   try {
-    payload = JSON.parse(rawBody);
+    envelope = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
+  const payload: TypefullyWebhookPayload = envelope.data
+    ? { ...envelope.data, event: envelope.event }
+    : envelope;
 
   const draftId =
     typeof payload.id === "number"
@@ -152,6 +163,24 @@ export async function POST(request: NextRequest) {
         typefullyPrivateUrl: payload.private_url ?? null,
       })
       .where(eq(productionItems.id, item.id));
+
+    // Posted from Typefully → mark the post Published with the live link
+    // (fetches the draft when the body has no URL). typefully-sweep retries
+    // anything this misses, so a failure here is logged, not a 500 that
+    // makes Typefully retry and eventually switch the webhook off.
+    if (payload.event === "draft.published" || payload.status === "published") {
+      try {
+        const out = await syncTypefullyPublished(item.id, {
+          ...(payload as Partial<TypefullyDraft>),
+          id: draftId,
+          status: "published",
+        } as TypefullyDraft);
+        if (out.kind === "published") invalidateReportCaches({ brands: [out.brand] });
+        return NextResponse.json({ ok: true, publish: out.kind });
+      } catch (err) {
+        console.error("[typefully-webhook] mark published failed", item.id, err);
+      }
+    }
     return NextResponse.json({ ok: true });
   }
 

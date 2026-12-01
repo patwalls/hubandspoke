@@ -41,6 +41,9 @@
 // the row went 8+ min stale and /api/health/worker paged on a busy, healthy
 // worker. Now the heartbeat takes the next free slot. Keep it the lowest
 // number here (crontab.test.ts enforces it).
+// `typefully-sweep` every 5 min: drafts each Ready To Publish X/LinkedIn
+// post in Typefully and marks it Published once Typefully posts it
+// (idea 54205c, 2026-12-01; docs/automation.md → typefully-sweep).
 export const CRONTAB = `
 * * * * * worker-heartbeat ?priority=-10
 * * * * * webhook-dispatch-sweep ?jobKey=webhook-dispatch-sweep&jobKeyMode=preserve_run_at
@@ -55,6 +58,7 @@ export const CRONTAB = `
 */10 * * * * schedule-reconcile-sweep
 50 * * * * schedule-nodate-sweep
 25 * * * * publish-live-sweep
+*/5 * * * * typefully-sweep ?jobKey=typefully-sweep&jobKeyMode=preserve_run_at
 */30 * * * * sync-link-metrics
 20 */6 * * * sprout-metrics-sync ?queue=sprout-metrics
 0 15 * * * evergreen-scan

@@ -361,22 +361,9 @@ export async function POST(request: NextRequest) {
       console.error("[create] scheduleVelocitySnapshots failed", err);
     }
 
-    // Auto-create a Typefully draft for X/LinkedIn items the user is
-    // authoring (i.e. not yet live on the platform). Soft-skipped inside
-    // the task if the account has no typefullySocialSetId or contentBody
-    // is empty, so a stale enqueue never surfaces as a hard failure.
-    if (
-      (created.postType === "x" || created.postType === "linkedin") &&
-      !created.publishedLink
-    ) {
-      try {
-        await enqueue("typefully-create-draft", {
-          productionItemId: created.id,
-        });
-      } catch (err) {
-        console.error("[create] typefully-create-draft enqueue failed", err);
-      }
-    }
+    // Typefully drafts are made by `typefully-sweep` once a post is Ready
+    // To Publish, whatever path made it (this route was the only trigger
+    // until 2026-12-01, so cross-posts never got one).
 
     invalidateReportCaches({ brands: [created.brand] });
     return NextResponse.json({ ...created, autoFetched }, { status: 201 });

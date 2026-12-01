@@ -255,6 +255,7 @@ export interface CreateTestAccountOptions {
   isActive?: boolean;
   /** Set to simulate an account deleted from the brand's account list. */
   deletedAt?: Date | null;
+  typefullySocialSetId?: number | null;
 }
 
 /**
@@ -285,6 +286,7 @@ export async function createTestAccount(
       handle: opts.handle ?? `vitest-acct-${randomSuffix()}`,
       zernioAccountId: opts.zernioAccountId ?? null,
       sproutCustomerProfileId: opts.sproutCustomerProfileId ?? null,
+      typefullySocialSetId: opts.typefullySocialSetId ?? null,
       isActive: opts.isActive ?? true,
       deletedAt: opts.deletedAt ?? null,
     })
@@ -607,6 +609,8 @@ export interface CreateTestProductionItemOptions {
   deletedAt?: Date | null;
   /** Backdate the row (e.g. an Idea older than the queue's 30-day window). */
   createdAt?: Date;
+  typefullyDraftId?: number | null;
+  typefullyError?: string | null;
 }
 
 /**
@@ -681,6 +685,8 @@ export async function createTestProductionItem(
       deletedAt: opts.deletedAt ?? null,
       createdVia: opts.createdVia ?? null,
       winNote: opts.winNote ?? null,
+      typefullyDraftId: opts.typefullyDraftId ?? null,
+      typefullyError: opts.typefullyError ?? null,
       ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
     })
     .returning();
