@@ -61,3 +61,57 @@ test("the third brand dashboard in an hour offers /all, opened", async ({ page }
   // /all is where the link leads — it never shows the link itself.
   await expect(page.getByTestId("compare-brands-link")).toHaveCount(0);
 });
+
+// Bug (2026-12-01): MATG has its own dashboard component, which drew its own
+// header without the compare link — and the link is what records a brand
+// visit. So a scan through three brands that included MATG counted two and
+// the link never showed (27% of 40 days' 3-brand hours). These open real
+// brand dashboards instead of seeding the visit list, so a dashboard that
+// stops recording shows up here.
+const EXTRA_BRANDS = [
+  { slug: "matg", label: "MATG" },
+  { slug: "futurepedia", label: "Futurepedia" },
+];
+
+test.describe("every brand dashboard counts toward the scan", () => {
+  test.beforeAll(async ({ request }) => {
+    for (const b of EXTRA_BRANDS) {
+      const res = await request.post("/api/brands", { data: b });
+      // 409 = already there (a retry's second beforeAll) — re-enable it.
+      if (res.status() === 409) {
+        await request.patch(`/api/brands/${b.slug}`, { data: { disabled: false } });
+        continue;
+      }
+      expect(res.ok(), `create brand ${b.slug}: ${res.status()}`).toBeTruthy();
+    }
+  });
+
+  test.afterAll(async ({ request }) => {
+    for (const b of EXTRA_BRANDS) {
+      await request.patch(`/api/brands/${b.slug}`, { data: { disabled: true } });
+    }
+  });
+
+  async function openDashboard(page: Page, slug: string) {
+    await page.goto(`/${slug}`);
+    await page.waitForLoadState("networkidle");
+    await dismissWhatsNew(page);
+    await expect(page.getByRole("heading", { name: "Content Command Center" })).toBeVisible();
+  }
+
+  test("a scan through MATG still offers the link on the third brand", async ({ page }) => {
+    await openDashboard(page, "futurepedia");
+    await openDashboard(page, "matg");
+    await expect(page.getByTestId("compare-brands-link")).toHaveCount(0);
+    await openDashboard(page, "starter-story");
+    await expect(page.getByTestId("compare-brands-link")).toBeVisible();
+  });
+
+  test("the MATG dashboard offers the link when it is the third brand", async ({ page }) => {
+    await openDashboard(page, "starter-story");
+    await openDashboard(page, "futurepedia");
+    await openDashboard(page, "matg");
+    await expect(page.getByTestId("compare-brands-link")).toBeVisible();
+    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
+  });
+});
