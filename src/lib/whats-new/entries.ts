@@ -46,6 +46,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-01-typefully-ready-drafts",
+    shippedAt: "2026-12-01T16:57:14Z",
+    kind: "feature",
+    title: "X posts wait for you in Typefully",
+    body: "When an X post on a Typefully-linked account (Starter Story, @thepatwalls) reaches Ready To Publish, a ready draft shows up in Typefully within a few minutes: the tweet, its video, and the CTA as the reply. Schedule or post it there and it's marked Published here with its link. No pasting.",
+    href: "/[brand]/publish",
+    screen: "/[brand]/publish",
+    audience: { usersOf: ["/[brand]/publish", "/[brand]/queue/cross-post"] },
+  },
+  {
     id: "2026-12-01-clips-win-by-video",
     shippedAt: "2026-12-01T15:13:00Z",
     kind: "feature",
