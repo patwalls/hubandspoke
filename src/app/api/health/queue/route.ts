@@ -19,8 +19,11 @@ export async function GET() {
     const health = evaluateQueueHealth(await loadQueueHealthRows());
     return NextResponse.json(health, { status: health.ok ? 200 : 503 });
   } catch (err) {
+    // Public route: the raw DB error (hosts, SQL, schema names) goes to the
+    // logs, never the body (S-272). Monitors only read the 503.
+    console.error("[health/queue] health query failed", err);
     return NextResponse.json(
-      { ok: false, reasons: [`health query failed: ${err instanceof Error ? err.message : String(err)}`] },
+      { ok: false, reasons: ["health query failed (see logs)"] },
       { status: 503 },
     );
   }

@@ -352,6 +352,14 @@ teammate's cookie sails through it (S-167).
    A full script/style CSP is not in place yet — it needs nonces.
    `tests/e2e/security-hygiene.spec.ts` checks the headers, the .png API
    path and the throttle message.
+7. **Cookie-authed writes refuse other sites** (S-252): `isCrossSiteWrite`
+   (`src/lib/api/cross-site.ts`) runs in the middleware for session-gated
+   `/api/**` and in `authenticateApi` for `/api/v1` cookie callers. A route
+   that must take cross-site POSTs (an inbound webhook) belongs in the
+   middleware bypass list with its own check, never an exception to this.
+8. **Public routes never echo raw errors** (S-272): a health probe or other
+   unauthenticated route logs `err` and answers with a fixed message — DB
+   errors carry hosts, SQL and schema names.
 
 ## Public API (`/api/v1`) and MCP
 

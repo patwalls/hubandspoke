@@ -21,6 +21,7 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import type { ApiScope } from "./constants";
+import { isCrossSiteWrite } from "./cross-site";
 import { ApiError, apiError } from "./http";
 import {
   apiKeyProblem,
@@ -102,6 +103,14 @@ export async function authenticateApi(request: Request): Promise<ApiPrincipal> {
     };
   }
 
+  // Cookie auth is ambient: refuse writes a browser sent from another site
+  // (S-252). API-key callers never reach here, so integrations are unaffected.
+  if (isCrossSiteWrite(request)) {
+    throw new ApiError(
+      "forbidden",
+      "Cross-site requests can't make changes with your sign-in. Use an API key from the Developers page.",
+    );
+  }
   const session = await auth();
   if (!session?.user?.id) {
     throw new ApiError(
