@@ -56,10 +56,59 @@ export function pillarWins(rows: ClipViewsRow[]): Record<string, PillarWin> {
 
 /** The chip's text and tooltip. */
 export function pillarWinLabel(w: PillarWin): { text: string; title: string } {
-  const x = w.ratio >= 10 ? Math.round(w.ratio) : Math.round(w.ratio * 10) / 10;
   const clips = w.clips === 1 ? "Its 1 published clip got" : `Its ${w.clips} published clips got a median of`;
   return {
-    text: `clips ${x}× usual`,
+    text: `clips ${ratioText(w.ratio)} usual`,
     title: `${clips} ${compactViews(w.median)} views; this brand's clips usually get ${compactViews(w.usual)} (last ${PILLAR_WINS_WINDOW_DAYS} days). Worth cutting more from this video.`,
   };
+}
+
+function ratioText(ratio: number): string {
+  return `${ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10}×`;
+}
+
+/** M2: the queue's "From winning videos" filter keeps a row when its long
+ *  video's clips win. Rows with no long video never match. */
+export function fromWinningVideo(
+  item: { pillarContentItemId?: string | null },
+  wins: Record<string, PillarWin>,
+): boolean {
+  return !!item.pillarContentItemId && !!wins[item.pillarContentItemId];
+}
+
+/** M3: the one quiet line on a winning video's Clip ideas tab. */
+export function pillarWinLine(w: PillarWin, ideasLeft: number): string {
+  const head =
+    w.clips === 1
+      ? `This video's clip got ${ratioText(w.ratio)} this brand's usual clip`
+      : `Clips from this video got ${ratioText(w.ratio)} this brand's usual clip`;
+  if (ideasLeft <= 0) return `${head}. Every idea here is used; worth generating more.`;
+  return `${head}. ${ideasLeft} ${ideasLeft === 1 ? "idea" : "ideas"} left to cut.`;
+}
+
+/** M4: a long video still worth cutting from — its clips win and it has
+ *  ideas waiting in the queue. */
+export interface WorthCutting {
+  pillarId: string;
+  title: string;
+  win: PillarWin;
+  ideasLeft: number;
+}
+
+/** Videos with open ideas, biggest win first; videos with nothing left drop out. */
+export function worthCutting(
+  wins: Record<string, PillarWin>,
+  videos: { pillarId: string; title: string | null; ideasLeft: number }[],
+  limit: number,
+): WorthCutting[] {
+  return videos
+    .filter((v) => v.ideasLeft > 0 && wins[v.pillarId])
+    .map((v) => ({ pillarId: v.pillarId, title: v.title?.trim() || "Untitled", win: wins[v.pillarId], ideasLeft: v.ideasLeft }))
+    .sort((a, b) => b.win.ratio - a.win.ratio || b.ideasLeft - a.ideasLeft)
+    .slice(0, limit);
+}
+
+/** M4: the email's line for one video. */
+export function worthCuttingLine(v: WorthCutting): string {
+  return `${v.title} — clips ${ratioText(v.win.ratio)} usual, ${v.ideasLeft} ${v.ideasLeft === 1 ? "idea" : "ideas"} left`;
 }

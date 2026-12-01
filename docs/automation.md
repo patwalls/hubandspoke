@@ -1278,7 +1278,12 @@ v2 (LLM-recommended source × target pairs admitted to the queue at ≥70 confid
   channels (`getQuietChannels`: account × post type with ≥ 10 published,
   linked posts in 30 days and ≥ half at 0 likes — `quietChannels` in
   `src/lib/channel-reach.ts`; worst 3 in the email, channels-worth-it M4).
-  Quiet channels alone never send the email. Read once, shared
+  Quiet channels alone never send the email.
+  Also its videos still worth cutting (`getVideosWorthCutting` in
+  `src/lib/pillar-wins/query.ts`: long videos whose published clips beat the
+  brand's usual clip, 90 d, ≥ 1.5×, that still have `suggested` clip ideas;
+  top 3, clips-win-by-video M4, fail-soft to none). They never send the email
+  on their own either. Read once, shared
   across recipients. Recipients = `loadWinnersEmailRecipients`: every user
   with `deactivated_at IS NULL` and `winners_email_enabled = true` (the
   `winnersEmail` flag is `everyone` since 2026-11-26, idea eaa54a — Pat-only

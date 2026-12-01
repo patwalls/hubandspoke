@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-01-cut-more-from-winning-videos",
+    shippedAt: "2026-12-01T20:34:00Z",
+    kind: "feature",
+    title: "Cut more from the videos whose clips win",
+    body: "The clip queue has a new Videos filter: pick \"From winning videos\" to see only ideas from videos whose clips beat your brand's usual. Those videos' Clip ideas tab now says how well their clips did and how many ideas are left, and Monday's winners email lists the ones still worth cutting.",
+    href: "/[brand]/queue?videos=winning",
+    screen: "/[brand]/queue",
+    audience: { usersOf: ["/[brand]/queue"] },
+  },
+  {
     id: "2026-12-01-typefully-ready-drafts",
     shippedAt: "2026-12-01T16:57:14Z",
     kind: "feature",

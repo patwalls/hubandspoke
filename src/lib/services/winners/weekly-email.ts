@@ -1,7 +1,8 @@
 /**
  * Reads for the Monday winners email (milestone 4): every enabled brand's
- * strip winners (last 7 days), format scoreboard (last 28 days) and quiet
- * channels (last 30 days, most posts got no likes). Rendering
+ * strip winners (last 7 days), format scoreboard (last 28 days), quiet
+ * channels (last 30 days, most posts got no likes) and videos still worth
+ * cutting (clips-win-by-video M4). Rendering
  * rules are in `src/lib/winners/email.ts`; the send is the `winners-email`
  * task. Brand reads are shared across recipients — only the greeting differs.
  */
@@ -11,6 +12,8 @@ import { brands, users } from "@/lib/db/schema";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { getFormatScoreboard, getRecentWinners } from "@/lib/db/winners";
 import type { WinnersEmailBrand } from "@/lib/winners/email";
+import { getVideosWorthCutting } from "@/lib/pillar-wins/query";
+import { EMAIL_WORTH_CUTTING } from "@/lib/winners/email";
 import { quietChannels, REACH_WINDOW_DAYS, type QuietChannelRow } from "@/lib/channel-reach";
 
 /** Each (account, postType) of the brand over the last REACH_WINDOW_DAYS:
@@ -55,12 +58,14 @@ export async function loadWinnersEmailBrands(): Promise<WinnersEmailBrand[]> {
     .orderBy(asc(brands.label));
   const out: WinnersEmailBrand[] = [];
   for (const b of rows) {
-    const [winners, formats, quiet] = await Promise.all([
+    const [winners, formats, quiet, worthCutting] = await Promise.all([
       getRecentWinners(b.slug),
       getFormatScoreboard(b.slug),
       getQuietChannels(b.slug),
+      // clips-win-by-video M4; fail-soft so a bad read never costs the email.
+      getVideosWorthCutting(b.slug, EMAIL_WORTH_CUTTING).catch(() => []),
     ]);
-    out.push({ slug: b.slug, label: b.label, winners, formats, quiet });
+    out.push({ slug: b.slug, label: b.label, winners, formats, quiet, worthCutting });
   }
   return out;
 }
