@@ -32,3 +32,25 @@ test.describe("security hygiene", () => {
     await expect(page.getByText(/Too many sign-in attempts/)).toBeVisible();
   });
 });
+
+// S-252: the session cookie rides along on a request another site makes, so
+// cookie-authed writes refuse other sites. Our own pages still write fine.
+test.describe("cross-site writes", () => {
+  test("a write sent from another site with the session cookie is refused", async ({ request }) => {
+    const headers = { "sec-fetch-site": "cross-site", origin: "https://evil.example" };
+    const v1 = await request.post("/api/v1/content", { headers, data: { url: "https://example.com" } });
+    expect(v1.status()).toBe(403);
+    expect((await v1.json()).error.type).toBe("forbidden");
+    const app = await request.put("/api/production-items", { headers, data: {} });
+    expect(app.status()).toBe(403);
+  });
+
+  test("the same session still reads, and writes from our own origin get past the guard", async ({ request }) => {
+    expect((await request.get("/api/v1/me", { headers: { "sec-fetch-site": "cross-site" } })).status()).toBe(200);
+    const sameOrigin = await request.put("/api/production-items", {
+      headers: { "sec-fetch-site": "same-origin" },
+      data: {},
+    });
+    expect(sameOrigin.status()).not.toBe(403);
+  });
+});

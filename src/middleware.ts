@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { isCrossSiteWrite } from "@/lib/api/cross-site";
 
 const PUBLIC_PAGES = new Set([
   "/login",
@@ -34,6 +35,14 @@ export default auth((req) => {
   const isPublicApi = pathname.startsWith("/api/v1");
   if (isAuthApi || isCronApi || isWebhookApi || isInviteApi || isHealthApi || isWarmApi || isPublicApi)
     return NextResponse.next();
+
+  // The app's own API runs on the session cookie, which a browser attaches
+  // to a request another site makes. Refuse writes from another site
+  // (S-252); everything that legitimately takes cross-site POSTs (webhooks,
+  // cron, auth, /api/v1 keys) returned above.
+  if (pathname.startsWith("/api") && isCrossSiteWrite(req)) {
+    return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
+  }
 
   const isPublic = PUBLIC_PAGES.has(pathname);
   const loggedIn = !!req.auth;

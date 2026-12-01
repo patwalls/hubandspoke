@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ApiError, decodeCursor, encodeCursor, idFromPath, parseQuery, requireUuid, zBool } from "./http";
+import { isCrossSiteWrite } from "./cross-site";
 
 const ID = "7a9c1e9e-5b1c-4b61-9d4f-2f0a1a0c5d21";
 
@@ -54,5 +55,35 @@ describe("ids", () => {
   it("pulls the id out of nested paths", () => {
     expect(idFromPath(new URL(`http://x/api/v1/content/${ID}/transcript`), "content")).toBe(ID);
     expect(() => idFromPath(new URL("http://x/api/v1/content/nope/transcript"), "content")).toThrowError(ApiError);
+  });
+});
+
+describe("isCrossSiteWrite (S-252)", () => {
+  const r = (method: string, headers: Record<string, string> = {}) =>
+    new Request("https://hubandspoke.example/api/v1/content", { method, headers: { host: "hubandspoke.example", ...headers } });
+
+  it("lets reads through whatever site sent them", () => {
+    expect(isCrossSiteWrite(r("GET", { "sec-fetch-site": "cross-site", origin: "https://evil.example" }))).toBe(false);
+    expect(isCrossSiteWrite(r("HEAD", { "sec-fetch-site": "cross-site" }))).toBe(false);
+  });
+  it("refuses a write a browser sent from another site or a sibling subdomain", () => {
+    expect(isCrossSiteWrite(r("POST", { "sec-fetch-site": "cross-site" }))).toBe(true);
+    expect(isCrossSiteWrite(r("PATCH", { "sec-fetch-site": "same-site" }))).toBe(true);
+    expect(isCrossSiteWrite(r("DELETE", { "sec-fetch-site": "cross-site" }))).toBe(true);
+  });
+  it("allows a write from our own page or typed into the address bar", () => {
+    expect(isCrossSiteWrite(r("POST", { "sec-fetch-site": "same-origin" }))).toBe(false);
+    expect(isCrossSiteWrite(r("POST", { "sec-fetch-site": "none" }))).toBe(false);
+  });
+  it("falls back to Origin vs host when Sec-Fetch-Site is missing", () => {
+    expect(isCrossSiteWrite(r("POST", { origin: "https://evil.example" }))).toBe(true);
+    expect(isCrossSiteWrite(r("POST", { origin: "null" }))).toBe(true);
+    expect(isCrossSiteWrite(r("POST", { origin: "https://hubandspoke.example" }))).toBe(false);
+    expect(
+      isCrossSiteWrite(r("POST", { origin: "https://app.example", "x-forwarded-host": "app.example" })),
+    ).toBe(false);
+  });
+  it("passes a non-browser caller that sends neither header (curl, server)", () => {
+    expect(isCrossSiteWrite(r("POST"))).toBe(false);
   });
 });

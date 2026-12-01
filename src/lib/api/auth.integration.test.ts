@@ -31,6 +31,28 @@ async function expectApiError(p: Promise<unknown>, type: string, messagePart?: s
 describe("authenticateApi", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("refuses a cookie-authed write sent from another site before reading the session (S-252)", async () => {
+    const { auth } = await import("@/lib/auth");
+    const crossSite = new Request("http://localhost/api/v1/content", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site", origin: "https://evil.example" },
+    });
+    await expectApiError(authenticateApi(crossSite), "forbidden", "Cross-site");
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it("still lets an API key write cross-site (keys are never ambient)", async () => {
+    const user = await createTestUser({ role: "creator" });
+    const { key } = await createTestApiKey({ userId: user.id });
+    const p = await authenticateApi(
+      new Request("http://localhost/api/v1/content", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "sec-fetch-site": "cross-site" },
+      }),
+    );
+    expect(p.auth).toBe("api_key");
+  });
+
   it("resolves a Bearer key to its owner and names the key", async () => {
     const user = await createTestUser({ role: "creator" });
     const { key, row } = await createTestApiKey({ userId: user.id, name: "Zapier" });
