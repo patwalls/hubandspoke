@@ -8,6 +8,7 @@
 -- >= 25% of shown.
 WITH pill(card_id, control, pill_from) AS (
   VALUES
+    -- Quick review label + its pill folded 2026-12-01 (idea 7bd3a3): 14 shown / 6 people / 0 used.
     ('2026-11-21-peek-approve',        'production:peek:quick-review', timestamptz '2026-11-29 19:55'),
     ('2026-11-22-publish-kit-on-post', 'content:caption-copied',       timestamptz '2026-11-30 00:22')
 ),

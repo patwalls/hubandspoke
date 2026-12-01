@@ -39,7 +39,7 @@ async function peek(page: Page, tag: string, id: string) {
   await popup.getByRole("button", { name: "Got it" }).click({ timeout: 15_000 }).catch(() => {});
   const row = page.locator(`[data-production-row="${id}"]`);
   await row.hover();
-  await row.getByRole("button", { name: /^(Peek|Quick review)$/ }).click();
+  await row.getByRole("button", { name: "Peek", exact: true }).click();
   await expect(page.getByTestId("production-peek-title")).toBeVisible({ timeout: 20_000 });
 }
 
@@ -56,9 +56,12 @@ test("Approve in the peek moves a Review post to Ready To Publish and steps on",
     const order = await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-production-row")!));
     const title = (id: string) => `${tag} part ${ids.indexOf(id) + 1}`;
 
+    // Review rows carry no visible "Quick review" label (folded 12-01, idea
+    // 7bd3a3: shown to 6 people, never clicked); the hover eye peeks.
+    await expect(page.getByTestId("quick-review")).toHaveCount(0);
     const first = page.locator(`[data-production-row="${order[0]}"]`);
     await first.hover();
-    await first.getByRole("button", { name: /^(Peek|Quick review)$/ }).click();
+    await first.getByRole("button", { name: "Peek", exact: true }).click();
     // First peek of the run compiles the route on a dev server: give it time.
     await expect(page.getByTestId("production-peek-title")).toHaveText(title(order[0]), { timeout: 20_000 });
     // A fresh Review post: Approve, no "still needed?".
@@ -142,9 +145,12 @@ test("a Review post with a recent comment is not asked 'still needed?'", async (
   }
 });
 
-test("Review rows show a visible 'Quick review' that opens the peek; other rows keep the hover eye", async ({ page }) => {
+test("Review rows wear the same quiet hover eye as every row, and it opens the peek", async ({ page }) => {
+  // The 11-24 "Quick review" label on Review rows was shown to 6 people and
+  // never clicked; every Review exit in 30 d happened on the post page
+  // (idea 7bd3a3). Folded 12-01 — the row keeps the hover eye and Space.
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const tag = `E2E QuickReview ${Date.now()}`;
+  const tag = `E2E ReviewEye ${Date.now()}`;
   try {
     const [review, ready] = await makePosts(page, sql, tag, 2);
     await sql`UPDATE production_items SET status = 'Ready To Publish' WHERE id = ${ready}`;
@@ -154,15 +160,17 @@ test("Review rows show a visible 'Quick review' that opens the peek; other rows 
 
     const reviewRow = page.locator(`[data-production-row="${review}"]`);
     const readyRow = page.locator(`[data-production-row="${ready}"]`);
-    // Visible without hovering — the whole point.
-    await expect(reviewRow.getByRole("button", { name: "Quick review" })).toBeVisible({ timeout: 20_000 });
-    await expect(readyRow.getByRole("button", { name: "Quick review" })).toHaveCount(0);
-    await expect(readyRow.getByRole("button", { name: "Peek" })).toHaveCount(1);
-    // The whole list in its default state (nothing hovered, no peek open).
+    await expect(reviewRow).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Quick review" })).toHaveCount(0);
+    await expect(reviewRow.getByRole("button", { name: "Peek", exact: true })).toHaveCount(1);
+    await expect(readyRow.getByRole("button", { name: "Peek", exact: true })).toHaveCount(1);
+    // Nothing hovered: the eye is invisible, the row is just its title.
     await page.mouse.move(0, 0);
+    await expect(reviewRow.getByRole("button", { name: "Peek", exact: true })).toHaveCSS("opacity", "0");
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
 
-    await reviewRow.getByRole("button", { name: "Quick review" }).click();
+    await reviewRow.hover();
+    await reviewRow.getByRole("button", { name: "Peek", exact: true }).click();
     await expect(page.getByTestId("production-peek-title")).toHaveText(`${tag} part 1`, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Approve → Ready To Publish" })).toBeVisible();
   } finally {
