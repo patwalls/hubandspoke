@@ -1,3 +1,4 @@
+import { HINT_CARDS } from "./hint-ids";
 import { describe, it, expect } from "vitest";
 import { unseenFor, popupFor, pillGreets, visibleTo, hrefFor, usesAnyScreen, needsOpenedScreens, MAX_POPUP, POPUP_COOLDOWN_HOURS } from "./index";
 import { WHATS_NEW, type WhatsNewEntry } from "./entries";
@@ -100,9 +101,18 @@ describe("cards whose control wears a New pill", () => {
   });
 
   it("knows the real pill cards", () => {
+    // Read the live HINT_CARDS (not a hard-coded id): a pill retired later
+    // (e.g. Quick review, folded 12-01 in #292) must not break this test.
+    for (const id of Object.values(HINT_CARDS)) {
+      const entry = WHATS_NEW.find((e) => e.id === id)!;
+      expect(entry, id).toBeDefined();
+      const shipped = Date.parse(entry.shippedAt);
+      expect(pillGreets(entry, new Date(shipped + 86_400_000))).toBe(true);
+      expect(pillGreets(entry, new Date(shipped + 15 * 86_400_000))).toBe(false);
+    }
+    // A card whose pill was retired goes back to the pop-up.
     const quickReview = WHATS_NEW.find((e) => e.id === "2026-11-21-peek-approve")!;
-    expect(pillGreets(quickReview, new Date("2026-11-30T00:00:00Z"))).toBe(true);
-    expect(pillGreets(quickReview, new Date("2026-12-10T00:00:00Z"))).toBe(false);
+    expect(pillGreets(quickReview, new Date("2026-11-22T00:00:00Z"))).toBe(false);
   });
 });
 
