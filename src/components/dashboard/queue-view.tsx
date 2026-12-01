@@ -32,6 +32,7 @@ import { AutoCloseNotice } from "./auto-close-notice";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { useRememberListUrl } from "@/lib/hooks/use-remember-list-url";
 import { trackUsage } from "@/lib/usage/track";
+import { fromWinningVideo, type PillarWin } from "@/lib/pillar-wins/rule";
 import {
   QUEUE_AGE_DAYS,
   QUEUE_AGE_OPTIONS,
@@ -43,6 +44,12 @@ import {
   type QueueAge,
 } from "@/lib/queue-age";
 
+/** clips-win-by-video M2: the queue's Videos filter. */
+const VIDEO_OPTIONS = [
+  { value: "all", label: "All videos" },
+  { value: "winning", label: "From winning videos" },
+];
+
 /** Queue tab discriminator.
  *
  *   - Static slots: "all" | "repurposed" | "spoke" | "cross_post" | "repost"
@@ -53,6 +60,7 @@ import {
  *     (e.g. "Repackage Section w/ Hook", "X Quotables"). Replaces the
  *     legacy single "clip_ideas" tab.
  */
+
 export type QueueSource =
   | "all"
   | "repurposed"
@@ -225,6 +233,9 @@ export function QueueView({
     format: { default: "all" },
     pillar: { default: "all" },
     age: { default: "recent" },
+    // clips-win-by-video M2: "winning" keeps only ideas cut from long videos
+    // whose published clips beat the brand's usual clip (lib/pillar-wins).
+    videos: { default: "all" },
   });
   const {
     q: search,
@@ -232,6 +243,7 @@ export function QueueView({
     format: selectedFormat,
     pillar: selectedPillar,
     age: rawAge,
+    videos: selectedVideos,
   } = filters.values;
   const [selectedSource, setSelectedSource] = useState<QueueSource>(
     initialSource
@@ -530,8 +542,29 @@ export function QueueView({
 
   const query = search.trim().toLowerCase();
 
+  // Long videos whose published clips beat the brand's usual clip: the
+  // table's "clips N× usual" chip (M1) and the Videos filter (M2). Null while
+  // loading; fail-soft to {} (no chip, filter hidden).
+  const [pillarWins, setPillarWins] = useState<Record<string, PillarWin> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/reports/pillar-wins?brand=${encodeURIComponent(brand)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled) setPillarWins(d?.wins ?? {});
+      })
+      .catch(() => {
+        if (!cancelled) setPillarWins({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [brand]);
+  const winningOnly = selectedVideos === "winning" && pillarWins !== null;
+
   const baseFilteredAnyAge = ideaItems.filter((item) => {
     if (!matchesChannel(item, selectedPlatform)) return false;
+    if (winningOnly && !fromWinningVideo(item, pillarWins)) return false;
     if (selectedFormat !== "all") {
       if (item.format !== selectedFormat) return false;
     }
@@ -740,7 +773,7 @@ export function QueueView({
                   ? { clipFormat: currentClipFormatName(selectedSource)! }
                   : "other",
             format: selectedFormat,
-            filtered: selectedPlatform !== "all" || !!query,
+            filtered: selectedPlatform !== "all" || !!query || winningOnly,
           }) ?? 0)
         : baseFilteredAnyAge.filter((item) => !isRecentIdea(item.createdAt, ageNow) && inSelectedTab(item)).length;
   // "Kill all older ideas" (flag `queueClearOlder`, src/lib/queue-clear-older.ts):
@@ -884,6 +917,18 @@ export function QueueView({
               onChange={setAge}
             />
           )}
+          {!isCrossPostTab && !isRepostTab && !isSpokeTab && brand !== "all" &&
+            (selectedVideos === "winning" || (pillarWins && Object.keys(pillarWins).length > 0)) && (
+            <SelectPill
+              label="Videos"
+              value={selectedVideos === "winning" ? "winning" : "all"}
+              options={VIDEO_OPTIONS}
+              onChange={(v) => {
+                filters.set("videos", v);
+                if (v === "winning") trackUsage("queue:pillar-wins:filter", brand);
+              }}
+            />
+          )}
           {isSpokeTab && (
             <SelectPill
               label="Pillar"
@@ -971,12 +1016,16 @@ export function QueueView({
         <>
         <IdeaQueueTable
           items={filtered}
+          pillarWins={pillarWins ?? {}}
           brand={brand}
           formatNameToId={formatNameToId}
           emptyMessage={
             selectedAge === "recent" && olderHidden > 0 && !query
               ? `No ideas from the last ${QUEUE_AGE_DAYS} days here.`
-              : query ||
+              : winningOnly && !query && selectedPlatform === "all" && selectedFormat === "all" && selectedSource === "all"
+                ? "No ideas left from videos whose clips are winning."
+                : query ||
+            winningOnly ||
             selectedPlatform !== "all" ||
             selectedFormat !== "all" ||
             selectedSource !== "all"

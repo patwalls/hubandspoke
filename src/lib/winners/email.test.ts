@@ -99,6 +99,36 @@ describe("buildWinnersEmail", () => {
     });
   });
 
+  describe("videos still worth cutting (clips-win-by-video M4)", () => {
+    const v = (id: string, title: string, ratio: number, ideasLeft: number) => ({
+      pillarId: id,
+      title,
+      win: { clips: 3, median: ratio * 100, usual: 100, ratio },
+      ideasLeft,
+    });
+
+    it("lists each brand's winning videos with ideas left, linked to their Clip ideas tab", () => {
+      const e = buildWinnersEmail({
+        ...base,
+        brands: [{ ...brand("a", [w("Hit", 3)]), worthCutting: [v("p1", "How I built <it>", 5, 16)] }],
+      })!;
+      expect(e.text).toContain("Videos still worth cutting");
+      expect(e.text).toContain("How I built <it> — clips 5× usual, 16 ideas left");
+      expect(e.text).toContain("https://app.test/a/content/p1?tab=clip-ideas");
+      expect(e.html).toContain('href="https://app.test/a/content/p1?tab=clip-ideas"');
+      expect(e.html).toContain("How I built &lt;it&gt; — clips 5× usual, 16 ideas left");
+    });
+
+    it("never sends the email on its own, and shows at most three", () => {
+      const four = [v("p1", "One", 9, 1), v("p2", "Two", 8, 1), v("p3", "Three", 7, 1), v("p4", "Four", 6, 1)];
+      expect(buildWinnersEmail({ ...base, brands: [{ ...brand("a", []), worthCutting: four }] })).toBeNull();
+      const e = buildWinnersEmail({ ...base, brands: [brand("b", [w("Hit", 3)]), { ...brand("a", []), worthCutting: four }] })!;
+      expect(e.text).toContain("== A ==");
+      expect(e.text).toContain("Three —");
+      expect(e.text).not.toContain("Four —");
+    });
+  });
+
   it("links every email to its off switch, in both the HTML and the text", () => {
     const e = buildWinnersEmail({ ...base, brands: [brand("a", [w("Hit", 3)])] })!;
     expect(e.html).toContain('<a href="https://app.test/winners-email"');

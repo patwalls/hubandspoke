@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 import { ClipTriageDialog } from "./clip-triage-dialog";
 import { useCanEditBrand } from "@/components/brand-access";
 import { oddsChip, oddsTone, oddsWhy, type FormatOdds } from "@/lib/clip-odds";
+import { pillarWinLabel, pillarWinLine, type PillarWin } from "@/lib/pillar-wins/rule";
+import { trackUsage } from "@/lib/usage/track";
 
 interface ClipIdea {
   id: string;
@@ -109,6 +111,25 @@ export function ClipIdeasPanel({
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const [triageIdea, setTriageIdea] = useState<ClipIdea | null>(null);
+  // clips-win-by-video M3: when this video's published clips beat the
+  // brand's usual clip, one quiet line says so above the ideas. Fail-soft.
+  const [win, setWin] = useState<PillarWin | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/reports/pillar-wins?brand=${encodeURIComponent(brand)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const w = (d?.wins as Record<string, PillarWin> | undefined)?.[itemId] ?? null;
+        if (!cancelled && w) {
+          setWin(w);
+          trackUsage("content:pillar-wins:shown", brand);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [brand, itemId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -297,6 +318,16 @@ export function ClipIdeasPanel({
           </div>
         )}
       </div>
+
+      {win && !loading && (
+        <p
+          data-testid="pillar-win-line"
+          className="text-xs text-emerald-700 dark:text-emerald-400"
+          title={pillarWinLabel(win).title}
+        >
+          {pillarWinLine(win, ideas.filter((i) => i.status === "suggested").length)}
+        </p>
+      )}
 
       {genState.kind === "error" && (
         <p className="text-xs text-red-600">{genState.message}</p>

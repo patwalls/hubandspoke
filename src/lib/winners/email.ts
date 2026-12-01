@@ -16,9 +16,14 @@
  *   of 10+ posts in 30 days got no likes, so whoever plans cross-posts can
  *   weigh them. A brand with only quiet channels still gets its section, but
  *   quiet channels alone never send the email.
+ * - Videos still worth cutting (clips-win-by-video M4): per brand, the long
+ *   videos whose published clips beat the brand's usual clip and that still
+ *   have ideas in the queue, linked to their Clip ideas tab. Like quiet
+ *   channels, they never send the email on their own.
  */
 import { postTypeDisplay } from "@/lib/platforms";
 import { REACH_WINDOW_DAYS, type QuietChannelRow } from "@/lib/channel-reach";
+import { worthCuttingLine, type WorthCutting } from "@/lib/pillar-wins/rule";
 import { formatLift, measure, type FormatScore, type Winner, type WinnerCandidate } from "./pick";
 
 export interface EmailWinner extends WinnerCandidate {
@@ -37,6 +42,8 @@ export interface WinnersEmailBrand {
   formats: FormatScore[];
   /** Channels where most posts got no likes (see `quietChannels`). */
   quiet?: QuietChannelRow[];
+  /** Winning videos with ideas left to cut (see `getVideosWorthCutting`). */
+  worthCutting?: WorthCutting[];
 }
 
 export interface WinnersEmailInput {
@@ -56,6 +63,10 @@ export interface WinnersEmail {
 export const EMAIL_FORMATS = 3;
 /** Quiet channels per brand in the email — the worst few. */
 export const EMAIL_QUIET = 3;
+/** Videos still worth cutting per brand in the email. */
+export const EMAIL_WORTH_CUTTING = 3;
+
+const CUT_HEADING = "Videos still worth cutting";
 
 const QUIET_HEADING = `Mostly no likes (last ${REACH_WINDOW_DAYS} days)`;
 
@@ -89,8 +100,9 @@ function truncate(s: string, n: number): string {
 export function buildWinnersEmail(input: WinnersEmailInput): WinnersEmail | null {
   const { baseUrl } = input;
   const quietOf = (b: WinnersEmailBrand) => (b.quiet ?? []).slice(0, EMAIL_QUIET);
+  const cutOf = (b: WinnersEmailBrand) => (b.worthCutting ?? []).slice(0, EMAIL_WORTH_CUTTING);
   const brands = input.brands
-    .filter((b) => b.winners.length > 0 || quietOf(b).length > 0)
+    .filter((b) => b.winners.length > 0 || quietOf(b).length > 0 || cutOf(b).length > 0)
     .sort((a, b) => b.winners.length - a.winners.length || a.label.localeCompare(b.label));
   const total = brands.reduce((n, b) => n + b.winners.length, 0);
   if (total === 0) return null;
@@ -101,6 +113,7 @@ export function buildWinnersEmail(input: WinnersEmailInput): WinnersEmail | null
   const subject = `${total} ${total === 1 ? "post" : "posts"} beat their usual last week — top: ${formatLift(best.lift)} "${truncate(best.item.title || "Untitled", 50)}"`;
   const greeting = input.firstName ? `Morning ${input.firstName},` : "Morning,";
   const itemUrl = (brand: string, id: string) => `${baseUrl}/${brand}/content/${id}`;
+  const ideasUrl = (brand: string, id: string) => `${itemUrl(brand, id)}?tab=clip-ideas`;
   const scoreLine = (f: FormatScore) =>
     `${f.format}: ${f.wins} of ${f.posts} posts${f.bestLift !== null ? ` (best ${formatLift(f.bestLift)})` : ""}`;
 
@@ -119,6 +132,9 @@ export function buildWinnersEmail(input: WinnersEmailInput): WinnersEmail | null
       ),
       ...(b.formats.length
         ? ["", "Formats that keep beating their usual (4 weeks):", ...b.formats.slice(0, EMAIL_FORMATS).map((f) => `  ${scoreLine(f)}`)]
+        : []),
+      ...(cutOf(b).length
+        ? ["", `${CUT_HEADING} (their clips beat your usual clip):`, ...cutOf(b).map((v) => `  ${worthCuttingLine(v)}\n    ${ideasUrl(b.slug, v.pillarId)}`)]
         : []),
       ...(quietOf(b).length
         ? ["", `${QUIET_HEADING}:`, ...quietOf(b).map((q) => `  ${quietLine(q)}`), `  Accounts: ${baseUrl}/${b.slug}/accounts`]
@@ -163,6 +179,14 @@ export function buildWinnersEmail(input: WinnersEmailInput): WinnersEmail | null
       <ul style="margin:0;padding-left:18px;font-size:13px;">${b.formats
         .slice(0, EMAIL_FORMATS)
         .map((f) => `<li>${escapeHtml(scoreLine(f))}</li>`)
+        .join("")}</ul>`
+          : ""
+      }${
+        cutOf(b).length
+          ? `
+      <p style="margin:12px 0 4px;color:#666;font-size:12px;">${CUT_HEADING} (their clips beat your usual clip)</p>
+      <ul style="margin:0;padding-left:18px;font-size:13px;">${cutOf(b)
+        .map((v) => `<li><a href="${ideasUrl(b.slug, v.pillarId)}" style="color:#111;text-decoration:none;">${escapeHtml(worthCuttingLine(v))}</a></li>`)
         .join("")}</ul>`
           : ""
       }${

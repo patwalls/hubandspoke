@@ -55,7 +55,12 @@ interface IdeaQueueTableProps {
    *  matches a key, the Format cell renders as a link to the format
    *  detail page. Missing key → plain text. */
   formatNameToId?: Record<string, string>;
+  /** Long videos whose clips win (lib/pillar-wins), keyed by pillar id —
+   *  the "clips N× usual" chip. Loaded by QueueView. */
+  pillarWins?: Record<string, PillarWin>;
 }
+
+const NO_WINS: Record<string, PillarWin> = {};
 
 function formatCompact(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -77,6 +82,7 @@ export function IdeaQueueTable({
   emptyMessage,
   onMutate,
   formatNameToId,
+  pillarWins = NO_WINS,
 }: IdeaQueueTableProps) {
   const editable = useEditableBrands();
   const [users, setUsers] = useState<AssignableUser[]>([]);
@@ -155,20 +161,7 @@ export function IdeaQueueTable({
   );
   const [navOpenId, setNavOpenId] = useState<string | null>(null);
   // Long videos whose published clips beat the brand's usual clip
-  // (lib/pillar-wins) — a quiet chip beside their ideas. Fail-soft: no chip.
-  const [pillarWins, setPillarWins] = useState<Record<string, PillarWin>>({});
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/reports/pillar-wins?brand=${encodeURIComponent(brand)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!cancelled && d?.wins) setPillarWins(d.wins);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [brand]);
+  // (lib/pillar-wins, loaded by QueueView) — a quiet chip beside their ideas.
   const pillarWinShown = useMemo(
     () => visibleQueueRows.some((i) => i.pillarContentItemId && pillarWins[i.pillarContentItemId]),
     [visibleQueueRows, pillarWins],
