@@ -82,6 +82,13 @@ export async function createTypefullyDraft(
   return json as TypefullyDraft;
 }
 
+/** A Typefully API error that keeps the HTTP status (404 = draft gone). */
+export class TypefullyApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export async function fetchTypefullyDraft(args: {
   socialSetId: number;
   draftId: number;
@@ -95,9 +102,26 @@ export async function fetchTypefullyDraft(args: {
     const msg =
       (json && (json.message || json.detail || json.error)) ||
       `HTTP ${res.status}`;
-    throw new Error(`Typefully fetchDraft failed: ${msg}`);
+    throw new TypefullyApiError(`Typefully fetchDraft failed: ${msg}`, res.status);
   }
   return json as TypefullyDraft;
+}
+
+/** Delete a draft. A draft that's already gone (404) counts as deleted. */
+export async function deleteTypefullyDraft(args: {
+  socialSetId: number;
+  draftId: number;
+}): Promise<void> {
+  const res = await fetch(
+    `${BASE_URL}/v2/social-sets/${args.socialSetId}/drafts/${args.draftId}`,
+    { method: "DELETE", headers: { Authorization: authHeader() } },
+  );
+  if (res.ok || res.status === 404) return;
+  const json = await res.json().catch(() => null);
+  const msg =
+    (json && (json.message || json.detail || json.error?.message)) ||
+    `HTTP ${res.status}`;
+  throw new TypefullyApiError(`Typefully deleteDraft failed: ${msg}`, res.status);
 }
 
 /** The live post's URL once Typefully has published the draft, else null. */

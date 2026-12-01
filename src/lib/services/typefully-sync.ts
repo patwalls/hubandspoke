@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, gt, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, gt, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, contentDrafts, productionItemMedia, productionItems } from "@/lib/db/schema";
 import { getPresignedGetUrl } from "@/lib/s3";
 import {
   createTypefullyDraft,
+  deleteTypefullyDraft,
   fetchTypefullyDraft,
+  TypefullyApiError,
   typefullyPublishedUrl,
   uploadTypefullyMedia,
   type TypefullyDraft,
@@ -75,6 +77,104 @@ export async function findPostsAwaitingTypefullyPublish(limit = 50): Promise<str
     .orderBy(desc(productionItems.updatedAt))
     .limit(limit);
   return rows.map((r) => r.id);
+}
+
+/** Posts that went live (or were killed or deleted) here without Typefully,
+ *  but still have a Typefully draft that nobody will post. */
+export async function findLeftoverTypefullyDrafts(limit = 25): Promise<string[]> {
+  const rows = await db
+    .select({ id: productionItems.id })
+    .from(productionItems)
+    .innerJoin(accounts, eq(accounts.id, productionItems.accountId))
+    .where(
+      and(
+        isNotNull(accounts.typefullySocialSetId),
+        isNotNull(productionItems.typefullyDraftId),
+        or(inArray(productionItems.status, ["Published", "Killed"]), isNotNull(productionItems.deletedAt)),
+        or(isNull(productionItems.typefullyStatus), notInArray(productionItems.typefullyStatus, ["published", "publishing"])),
+      ),
+    )
+    .orderBy(desc(productionItems.updatedAt))
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+
+export type CleanupOutcome =
+  | { kind: "deleted"; was: string }
+  | { kind: "kept"; reason: string };
+
+/**
+ * A post was published by hand (or killed / deleted) while its Typefully
+ * draft sat there: delete the draft so nobody posts it twice and the
+ * Typefully list only holds what's still to post. The draft is read first —
+ * if Typefully itself posted it (or is posting it), it's kept and recorded.
+ */
+export async function cleanupLeftoverTypefullyDraft(productionItemId: string): Promise<CleanupOutcome> {
+  const [item] = await db
+    .select({
+      id: productionItems.id,
+      status: productionItems.status,
+      deletedAt: productionItems.deletedAt,
+      typefullyDraftId: productionItems.typefullyDraftId,
+      editorUserId: productionItems.editorUserId,
+      socialSetId: accounts.typefullySocialSetId,
+    })
+    .from(productionItems)
+    .leftJoin(accounts, eq(accounts.id, productionItems.accountId))
+    .where(eq(productionItems.id, productionItemId))
+    .limit(1);
+  if (!item?.typefullyDraftId) return { kind: "kept", reason: "no draft" };
+  if (item.status !== "Published" && item.status !== "Killed" && !item.deletedAt) {
+    return { kind: "kept", reason: `post is ${item.status}` };
+  }
+  if (!item.socialSetId) return { kind: "kept", reason: "no social set" };
+  const draftId = item.typefullyDraftId;
+
+  let was = "gone";
+  try {
+    const draft = await fetchTypefullyDraft({ socialSetId: item.socialSetId, draftId });
+    if (draft.status === "published" || draft.status === "publishing") {
+      await db
+        .update(productionItems)
+        .set({
+          typefullyStatus: draft.status,
+          typefullyPublishedAt: draft.published_at ? new Date(draft.published_at) : null,
+        })
+        .where(eq(productionItems.id, item.id));
+      return { kind: "kept", reason: `Typefully ${draft.status} it` };
+    }
+    was = draft.status;
+    await deleteTypefullyDraft({ socialSetId: item.socialSetId, draftId });
+  } catch (err) {
+    if (!(err instanceof TypefullyApiError && err.status === 404)) throw err;
+  }
+
+  // Same columns the `draft.deleted` webhook clears.
+  await db
+    .update(productionItems)
+    .set({
+      typefullyDraftId: null,
+      typefullyStatus: null,
+      typefullyShareUrl: null,
+      typefullyPrivateUrl: null,
+      typefullyScheduledDate: null,
+      typefullyPublishedAt: null,
+      typefullyError: null,
+    })
+    .where(eq(productionItems.id, item.id));
+  if (was !== "gone") {
+    await recordToolAction({
+      contentItemId: item.id,
+      userId: null,
+      tool: "typefully",
+      action: "draft_deleted",
+      status: "success",
+      label: item.status === "Published" ? "Typefully draft removed (posted by hand)" : "Typefully draft removed",
+      url: null,
+      meta: { draftId, was, postStatus: item.deletedAt ? "deleted" : item.status },
+    });
+  }
+  return { kind: "deleted", was };
 }
 
 export type CreateDraftOutcome =

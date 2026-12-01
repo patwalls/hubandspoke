@@ -1,5 +1,7 @@
 import type { Task } from "graphile-worker";
 import {
+  cleanupLeftoverTypefullyDraft,
+  findLeftoverTypefullyDrafts,
   findPostsAwaitingTypefullyPublish,
   findPostsNeedingTypefullyDraft,
   syncTypefullyPublished,
@@ -13,6 +15,8 @@ import {
  *     Typefully; published → mark the post Published with the live link.
  *     The webhook does the same instantly; this is the safety net for when
  *     Typefully has switched the webhook off (it did twice in 2026-05).
+ *  3. Every post published by hand (or killed / deleted) that still has a
+ *     Typefully draft → delete the draft, unless Typefully posted it itself.
  */
 export const typefullySweepTask: Task = async (_payload, helpers) => {
   const start = Date.now();
@@ -38,7 +42,18 @@ export const typefullySweepTask: Task = async (_payload, helpers) => {
       helpers.logger.warn(`[typefully-sweep] check ${id} failed: ${err instanceof Error ? err.message : err}`);
     }
   }
+  let removed = 0;
+  const leftovers = await findLeftoverTypefullyDrafts();
+  for (const id of leftovers) {
+    try {
+      const out = await cleanupLeftoverTypefullyDraft(id);
+      if (out.kind === "deleted") removed++;
+    } catch (err) {
+      failed++;
+      helpers.logger.warn(`[typefully-sweep] cleanup ${id} failed: ${err instanceof Error ? err.message : err}`);
+    }
+  }
   helpers.logger.info(
-    `typefully-sweep drafts=${toDraft.length} checked=${awaiting.length} published=${published} failed=${failed} (${Date.now() - start}ms)`,
+    `typefully-sweep drafts=${toDraft.length} checked=${awaiting.length} published=${published} removed=${removed}/${leftovers.length} failed=${failed} (${Date.now() - start}ms)`,
   );
 };
