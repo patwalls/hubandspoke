@@ -17,6 +17,8 @@ import { SourceBadge } from "@/components/ui/source-badge";
 import type { ProductionItem } from "@/types";
 import { oddsChip, oddsScore, oddsTone, oddsWhy } from "@/lib/clip-odds";
 import { useEditableBrands } from "@/components/brand-access";
+import { pillarWinLabel, type PillarWin } from "@/lib/pillar-wins/rule";
+import { trackUsage } from "@/lib/usage/track";
 
 const VIEW_ONLY_TITLE = "View only — you don't have edit access to this brand";
 
@@ -152,6 +154,28 @@ export function IdeaQueueTable({
     [sortedItems],
   );
   const [navOpenId, setNavOpenId] = useState<string | null>(null);
+  // Long videos whose published clips beat the brand's usual clip
+  // (lib/pillar-wins) — a quiet chip beside their ideas. Fail-soft: no chip.
+  const [pillarWins, setPillarWins] = useState<Record<string, PillarWin>>({});
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/reports/pillar-wins?brand=${encodeURIComponent(brand)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.wins) setPillarWins(d.wins);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [brand]);
+  const pillarWinShown = useMemo(
+    () => visibleQueueRows.some((i) => i.pillarContentItemId && pillarWins[i.pillarContentItemId]),
+    [visibleQueueRows, pillarWins],
+  );
+  useEffect(() => {
+    if (pillarWinShown) trackUsage("queue:pillar-wins:shown", brand);
+  }, [pillarWinShown, brand]);
   const goToIdea = (ideaId: string) => {
     if (!visibleQueueRows.some((i) => i.sourceClipIdeaId === ideaId)) setShowAllRows(true);
     setNavOpenId(ideaId);
@@ -407,6 +431,7 @@ export function IdeaQueueTable({
                   navOpen={!!navOpenId && navOpenId === item.sourceClipIdeaId}
                   onGoToIdea={goToIdea}
                   onNavClosed={() => setNavOpenId(null)}
+                  pillarWin={item.pillarContentItemId ? (pillarWins[item.pillarContentItemId] ?? null) : null}
                   formatId={
                     item.format
                       ? (formatNameToId?.[item.format] ?? null)
@@ -578,6 +603,7 @@ function IdeaQueueRow({
   navOpen,
   onGoToIdea,
   onNavClosed,
+  pillarWin,
 }: {
   item: ProductionItem;
   brand: string;
@@ -591,6 +617,7 @@ function IdeaQueueRow({
   navOpen: boolean;
   onGoToIdea: (ideaId: string) => void;
   onNavClosed: () => void;
+  pillarWin: PillarWin | null;
 }) {
   const [clicked, setClicked] = useState(false);
   const open = clicked || navOpen;
@@ -695,6 +722,7 @@ function IdeaQueueRow({
         ) : (
           <span className="truncate block">—</span>
         )}
+        {pillarWin && item.pillarContentItemId && <PillarWinChip win={pillarWin} href={`/${brand}/content/${item.pillarContentItemId}?tab=derivatives`} brand={brand} />}
       </td>
       <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
         {item.pillarPublishedDate ?? "—"}
@@ -819,5 +847,21 @@ function ClipOddsChip({ odds }: { odds: NonNullable<ProductionItem["clipOdds"]> 
     >
       {oddsChip(odds)}
     </div>
+  );
+}
+
+/** "clips 2.9× usual" under a long video whose clips beat the brand's usual. */
+function PillarWinChip({ win, href, brand }: { win: PillarWin; href: string; brand: string }) {
+  const { text, title } = pillarWinLabel(win);
+  return (
+    <Link
+      href={href}
+      data-testid="pillar-win"
+      title={title}
+      onClick={() => trackUsage("queue:pillar-wins:open", brand)}
+      className="mt-0.5 inline-block rounded-full bg-emerald-500/10 px-1.5 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 whitespace-nowrap"
+    >
+      {text}
+    </Link>
   );
 }
