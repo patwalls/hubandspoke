@@ -15,7 +15,9 @@ vi.mock("@/lib/s3", async (orig) => ({
 }));
 
 const {
+  cleanupLeftoverTypefullyDraft,
   createTypefullyDraftForPost,
+  findLeftoverTypefullyDrafts,
   findPostsNeedingTypefullyDraft,
   syncTypefullyPublished,
 } = await import("./typefully-sync");
@@ -150,5 +152,70 @@ describe("syncTypefullyPublished", () => {
     const [row] = await db.select().from(productionItems).where(eq(productionItems.id, post.id));
     expect(row.status).toBe("Ready To Publish");
     expect(row.typefullyScheduledDate?.toISOString()).toBe("2026-12-02T15:00:00.000Z");
+  });
+});
+
+describe("leftover Typefully drafts", () => {
+  // Pat, 2026-12-01: a post published by hand left its Typefully draft
+  // behind, waiting to be posted a second time.
+  const draftBody = (id: number, status: string) =>
+    json({ id, social_set_id: 193209, status, scheduled_date: null, published_at: status === "published" ? "2026-12-01T15:00:00Z" : null, share_url: null, private_url: "p", x_published_url: status === "published" ? "https://x.com/s/status/1" : null });
+
+  async function postWithDraft(draftId: number, set: Partial<typeof productionItems.$inferInsert>) {
+    const post = await readyXPost();
+    await db.update(productionItems).set({ typefullyDraftId: draftId, typefullyStatus: "draft", ...set }).where(eq(productionItems.id, post.id));
+    return post;
+  }
+
+  it("deletes the draft of a post published by hand and records it", async () => {
+    const post = await postWithDraft(901, { status: "Published", publishedLink: "https://x.com/s/status/2" });
+    expect(await findLeftoverTypefullyDrafts(500)).toContain(post.id);
+    routes = [
+      [/^GET .*\/drafts\/901/, () => draftBody(901, "draft")],
+      [/^DELETE .*\/social-sets\/193209\/drafts\/901$/, () => new Response(null, { status: 204 })],
+    ];
+
+    expect(await cleanupLeftoverTypefullyDraft(post.id)).toEqual({ kind: "deleted", was: "draft" });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
+    const [row] = await db.select().from(productionItems).where(eq(productionItems.id, post.id));
+    expect(row.typefullyDraftId).toBeNull();
+    expect(row.status).toBe("Published");
+    expect(await findLeftoverTypefullyDrafts(500)).not.toContain(post.id);
+    const events = await db.select().from(contentEvents).where(eq(contentEvents.contentItemId, post.id));
+    expect(events.some((e) => (e.payload as { action?: string } | null)?.action === "draft_deleted")).toBe(true);
+  });
+
+  it("deletes a scheduled draft too, so the post doesn't go out twice", async () => {
+    const post = await postWithDraft(902, { status: "Published", publishedLink: "https://x.com/s/status/3", typefullyStatus: "scheduled" });
+    routes = [
+      [/^GET .*\/drafts\/902/, () => draftBody(902, "scheduled")],
+      [/^DELETE .*\/drafts\/902$/, () => new Response(null, { status: 204 })],
+    ];
+    expect(await cleanupLeftoverTypefullyDraft(post.id)).toEqual({ kind: "deleted", was: "scheduled" });
+  });
+
+  it("keeps a draft Typefully posted itself", async () => {
+    const post = await postWithDraft(903, { status: "Published", publishedLink: "https://x.com/s/status/1" });
+    routes = [[/^GET .*\/drafts\/903/, () => draftBody(903, "published")]];
+    expect(await cleanupLeftoverTypefullyDraft(post.id)).toEqual({ kind: "kept", reason: "Typefully published it" });
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    const [row] = await db.select().from(productionItems).where(eq(productionItems.id, post.id));
+    expect(row.typefullyDraftId).toBe(903);
+    expect(await findLeftoverTypefullyDrafts(500)).not.toContain(post.id);
+  });
+
+  it("clears a draft someone already deleted in Typefully", async () => {
+    const post = await postWithDraft(904, { status: "Killed" });
+    routes = [[/^GET .*\/drafts\/904/, () => json({ detail: "Not found" }, 404)]];
+    expect(await cleanupLeftoverTypefullyDraft(post.id)).toEqual({ kind: "deleted", was: "gone" });
+    const [row] = await db.select().from(productionItems).where(eq(productionItems.id, post.id));
+    expect(row.typefullyDraftId).toBeNull();
+  });
+
+  it("leaves drafts of posts still waiting to go out", async () => {
+    const waiting = await postWithDraft(905, {});
+    expect(await findLeftoverTypefullyDrafts(500)).not.toContain(waiting.id);
+    expect(await cleanupLeftoverTypefullyDraft(waiting.id)).toEqual({ kind: "kept", reason: "post is Ready To Publish" });
+    expect(calls).toHaveLength(0);
   });
 });
