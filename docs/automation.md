@@ -30,6 +30,7 @@ CRON ENTRIES (src/jobs/crontab.ts, UTC)
   */30  account-content-sync-sweep → fan-out → account-content-sync (per active SC account, latest mode)
   */10  schedule-reconcile-sweep  → targeted account-content-sync (accounts w/ pending Scheduled items) + runScheduleReconcile() → auto-merge / suggest / needs-attention (date-known items only)
   :50   schedule-nodate-sweep     → same as above but for scheduledNoDate=true items; 60-min cadence, 14-day give-up window
+  */5   typefully-sweep           → Ready To Publish X/LinkedIn posts on Typefully-linked accounts → typefully-create-draft (per post); drafts not yet live here → read from Typefully, published → mark Published with the live link
   :25   publish-live-sweep        → runReadyToPublishReconcile(): Ready To Publish items vs sync-discovered posts since they went ready → auto-merge / Publish-screen suggestion (no syncing of its own)
   :20   newsletter-send-sweep     → reads each pushed newsletter's email state (HubSpot / beehiiv; free, no stats): Ready To Publish → Scheduled when scheduled there; safety net for the per-edition newsletter-send-check (~10 min after its send time → Published)
   15:00 evergreen-scan            → AI classifier + Idea-queue refill
@@ -2228,16 +2229,26 @@ Regression guard: `src/lib/services/underlord-auto-fire.regression.test.ts` grep
     anyone. Everyone else is notified as before.
     `enqueueNotification({ inAppOnly })`
 
-### `typefully-create-draft` — auto-create Typefully draft for new X/LinkedIn items
-- **Trigger:** enqueued from `POST /api/production-items` after insert when `postType` is `x` or `linkedin` AND `publishedLink` is null. Also enqueueable on demand via `POST /api/production-items/[id]/typefully-redrive`.
-- **Files:** `src/jobs/tasks/typefully-create-draft.ts`, `src/lib/typefully.ts`
-- **Inputs:** `{ productionItemId }` — task re-fetches the item + the owning account
-- **Outputs:** Typefully draft created via `POST /v2/social-sets/{id}/drafts`; populates `production_items.typefully_draft_id`, `typefully_status`, `typefully_share_url`, `typefully_private_url`. Also inserts a `tool_action` row into `content_events` (tool=`typefully`, action=`draft_created`) so the activity feed surfaces the new draft with an "Open in Typefully" link.
-- **Downstream:** `/api/webhooks/typefully` keeps `typefully_status`, `typefully_scheduled_date`, `typefully_published_at` synced as the user moves the draft inside Typefully
+### `typefully-sweep` — Typefully drafts for Ready To Publish X/LinkedIn posts, and Published when Typefully posts them (every 5 min)
+- **Trigger:** cron `*/5 * * * *` (job key `typefully-sweep`, so runs never stack).
+- **Files:** `src/jobs/tasks/typefully-sweep.ts`, `src/lib/services/typefully-sync.ts`
+- **Why (idea 54205c, 2026-12-01):** until then the only trigger was the insert hook in `POST /api/production-items`. X posts are now born as cross-posts / clip posts, so no draft was made after 2026-05 and the ~60 Starter Story X posts a month were posted by hand and their links pasted back. The trigger is now the post's state, whatever path made it.
+- **What it does:**
+  1. `findPostsNeedingTypefullyDraft`: `post_type` x/linkedin, status **Ready To Publish**, no `published_link`, no `typefully_draft_id`, no `typefully_error`, not deleted, account has `typefully_social_set_id`, made 2 min – 30 days ago (2 min lets the reply-CTA, written ~10 s after a cross-post is made, land first) → `typefully-create-draft` per post (job key `typefully-create-draft-<id>`, 4 attempts).
+  2. `findPostsAwaitingTypefullyPublish` (≤50): has a draft, no link, not Published/Killed → `syncTypefullyPublished`: reads the draft (`GET /v2/social-sets/{id}/drafts/{draft}`), refreshes `typefully_status` / dates, and when `status=published` with `x_published_url` / `linkedin_published_url` calls `publishItemWithLink` (`src/lib/services/publish-item.ts`, the same write as the Publish dialog: status, link, date from Typefully's `published_at`, dedup key, folds in a synced duplicate) with `source: { kind: "tool", tool: "typefully" }`, plus a `tool_action` (`published`). The webhook does the same instantly; this is the safety net (Typefully switched the webhook off twice in 2026-05).
+- **Rules:** a failed publish (link already tracked on another account) is written to `typefully_error` for the status pill. Worker-side, so it doesn't bust the web report caches (they rebuild on their own); the webhook path does.
+
+### `typefully-create-draft` — make the Typefully draft for one X/LinkedIn post
+- **Trigger:** `typefully-sweep` (above), or the status pill's Re-run (`POST /api/production-items/[id]/typefully-redrive`, which also clears `typefully_error`). `POST /api/production-items` no longer enqueues it (2026-12-01).
+- **Files:** `src/jobs/tasks/typefully-create-draft.ts`, `src/lib/services/typefully-sync.ts` (`createTypefullyDraftForPost`), `src/lib/typefully-posts.ts` (what goes in, pure + unit-tested), `src/lib/typefully.ts` (API client)
+- **Inputs:** `{ productionItemId }` — re-fetches the item, its account, the current `content_drafts` row and `production_item_media`
+- **What goes in:** post 1 = the draft's caption field (X `tweet`, LinkedIn `body`; else `content_body`, else title) with the post's first video, or up to 4 images; X only: post 2 = the draft's `cta`, so Typefully posts it as the reply. LinkedIn's CTA is a first comment, which a draft can't hold, so it stays out. Media: S3 → `POST /v2/social-sets/{id}/media/upload` → presigned PUT (raw bytes, no headers) → poll `GET …/media/{id}` until `ready` (≤3 min). Then `POST /v2/social-sets/{id}/drafts` (no `publish_at`: a draft, the poster schedules or posts it in Typefully).
+- **Outputs:** `production_items.typefully_draft_id`, `typefully_status`, `typefully_share_url`, `typefully_private_url`; `tool_action` (tool=`typefully`, action=`draft_created`, "Draft ready in Typefully") with the Open in Typefully link.
+- **Downstream:** `/api/webhooks/typefully` keeps `typefully_status` / dates synced, and on `draft.published` marks the post Published (`syncTypefullyPublished`). Accepts both the flat body seen 2026-05 and the documented `{ event, data }`.
 - **Rules:**
-  - Soft-skips (returns without throwing) when: item missing, draft already exists, postType isn't x/linkedin, publishedLink set, contentBody empty, account has no `typefullySocialSetId`
-  - Hard-fails (throws → graphile retries) on Typefully API errors
-  - Idempotent: re-running on an item with `typefully_draft_id` set is a noop
+  - Soft-skips when: item missing/deleted, draft already exists, postType isn't x/linkedin, `published_link` set, account has no `typefully_social_set_id`
+  - Typefully / media errors are written to `typefully_error` (pill shows it; the sweep stops picking the post) and thrown (graphile retries)
+  - Idempotent on `typefully_draft_id`. Edits made to the post after the draft exists don't reach Typefully — the draft is the poster's from then on
 
 ### `zernio-create-draft` — scheduled TikTok LIVE publish (Zernio)
 

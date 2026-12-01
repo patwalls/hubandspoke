@@ -52,6 +52,13 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     );
   }
 
+  // A stored error is what keeps typefully-sweep from retrying the post;
+  // Re-run is the person saying "try again", so clear it.
+  await db
+    .update(productionItems)
+    .set({ typefullyError: null })
+    .where(eq(productionItems.id, id));
+
   // graphile-worker 0.16+ stores task identifiers in `_private_tasks`, not on
   // `_private_jobs` directly. Look up the integer task_id once, then filter.
   const taskRows = (await db.execute(sql`

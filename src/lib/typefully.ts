@@ -32,10 +32,17 @@ export interface TypefullyDraft {
   linkedin_post_published_at?: string | null;
 }
 
+/** One post of a draft. Several = a thread (X: post 2 replies to post 1;
+ *  that's where the reply-CTA goes). */
+export interface TypefullyPost {
+  text: string;
+  mediaIds?: string[];
+}
+
 interface CreateDraftArgs {
   socialSetId: number;
   platform: TypefullyPlatform;
-  text: string;
+  posts: TypefullyPost[];
   draftTitle?: string;
 }
 
@@ -46,7 +53,10 @@ export async function createTypefullyDraft(
     platforms: {
       [args.platform]: {
         enabled: true,
-        posts: [{ text: args.text }],
+        posts: args.posts.map((p) => ({
+          text: p.text,
+          ...(p.mediaIds?.length ? { media_ids: p.mediaIds } : {}),
+        })),
       },
     },
     ...(args.draftTitle ? { draft_title: args.draftTitle } : {}),
@@ -88,6 +98,59 @@ export async function fetchTypefullyDraft(args: {
     throw new Error(`Typefully fetchDraft failed: ${msg}`);
   }
   return json as TypefullyDraft;
+}
+
+/** The live post's URL once Typefully has published the draft, else null. */
+export function typefullyPublishedUrl(
+  draft: Pick<TypefullyDraft, "status" | "x_published_url" | "linkedin_published_url">,
+  platform: TypefullyPlatform,
+): string | null {
+  const url = platform === "x" ? draft.x_published_url : draft.linkedin_published_url;
+  return url && url.trim() ? url.trim() : null;
+}
+
+type MediaStatus = "processing" | "ready" | "failed";
+
+/**
+ * Upload one file to Typefully and wait until it's ready to attach:
+ * POST /media/upload → presigned PUT (raw bytes, NO extra headers — any
+ * Content-Type breaks the signature) → poll GET /media/{id} until ready.
+ * Throws on failure or when processing outlasts `maxWaitMs`.
+ */
+export async function uploadTypefullyMedia(args: {
+  socialSetId: number;
+  fileName: string;
+  bytes: ArrayBuffer;
+  maxWaitMs?: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const res = await fetch(`${BASE_URL}/v2/social-sets/${args.socialSetId}/media/upload`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: authHeader() },
+    body: JSON.stringify({ file_name: args.fileName }),
+    signal: args.signal,
+  });
+  const json = (await res.json().catch(() => null)) as { media_id?: string; upload_url?: string; message?: string; detail?: string } | null;
+  if (!res.ok || !json?.media_id || !json.upload_url) {
+    throw new Error(`Typefully media upload failed: ${json?.message || json?.detail || `HTTP ${res.status}`}`);
+  }
+  const put = await fetch(json.upload_url, { method: "PUT", body: args.bytes, signal: args.signal });
+  if (!put.ok) throw new Error(`Typefully media PUT failed: HTTP ${put.status}`);
+
+  const deadline = Date.now() + (args.maxWaitMs ?? 180_000);
+  for (;;) {
+    const st = await fetch(`${BASE_URL}/v2/social-sets/${args.socialSetId}/media/${json.media_id}`, {
+      headers: { Authorization: authHeader() },
+      signal: args.signal,
+    });
+    const body = (await st.json().catch(() => null)) as { status?: MediaStatus; error_reason?: string } | null;
+    if (st.ok && body?.status === "ready") return json.media_id;
+    if (body?.status === "failed") {
+      throw new Error(`Typefully media processing failed: ${body.error_reason ?? "unknown"}`);
+    }
+    if (Date.now() > deadline) throw new Error("Typefully media still processing after wait — giving up");
+    await new Promise((r) => setTimeout(r, 3000));
+  }
 }
 
 /**
