@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 const USED_EVENT = "whats-new:hint-used";
 
-// One pill per card per page: a control repeated on every row (Quick review)
+// One pill per card per page: a control repeated on every row
 // marks only the first one that mounts.
 const claimed = new Set<string>();
 
@@ -55,7 +55,7 @@ export function NewPill({ id, className }: { id: string; className?: string }) {
   return (
     <span
       data-testid="new-pill"
-      // Decoration: the control keeps its own accessible name ("Quick review").
+      // Decoration: the control keeps its own accessible name ("Copy caption").
       aria-hidden
       title="New since you were last here"
       className={cn(
