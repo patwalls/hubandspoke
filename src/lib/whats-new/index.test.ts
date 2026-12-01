@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { unseenFor, popupFor, visibleTo, hrefFor, usesAnyScreen, needsOpenedScreens, MAX_POPUP, POPUP_COOLDOWN_HOURS } from "./index";
+import { unseenFor, popupFor, pillGreets, visibleTo, hrefFor, usesAnyScreen, needsOpenedScreens, MAX_POPUP, POPUP_COOLDOWN_HOURS } from "./index";
 import { WHATS_NEW, type WhatsNewEntry } from "./entries";
 
 const card = (id: string, shippedAt: string, extra: Partial<WhatsNewEntry> = {}): WhatsNewEntry => ({
@@ -64,6 +64,45 @@ describe("popupFor", () => {
     // /api/whats-new/seen stamps the newest card's shippedAt when it is ahead of now.
     const seen = new Date("2026-10-31T20:00:00Z");
     expect(popupFor(editor, seen, created, new Date("2026-10-31T19:00:00Z"), entries)).toEqual([]);
+  });
+});
+
+describe("cards whose control wears a New pill", () => {
+  // The pop-up's "Try it" got no click after 10-31; the pill is what greets
+  // people where they work, so the pop-up stops interrupting for those cards.
+  const created = new Date("2026-01-01T00:00:00Z");
+  const pills = new Set(["pill"]);
+  const entries = [card("pill", "2026-11-21T00:00:00Z"), card("plain", "2026-11-20T00:00:00Z")];
+  const days = (n: number) => new Date(new Date("2026-11-21T00:00:00Z").getTime() + n * 86_400_000);
+
+  it("leaves the card out of the pop-up while its pill can still show", () => {
+    expect(popupFor(editor, null, created, days(1), entries, pills).map((e) => e.id)).toEqual(["plain"]);
+    expect(popupFor(editor, null, created, days(14), entries, pills).map((e) => e.id)).toEqual(["plain"]);
+  });
+
+  it("pops it up again once the pill has aged out, for someone who hasn't been back", () => {
+    expect(popupFor(editor, null, created, days(15), entries, pills).map((e) => e.id)).toEqual(["pill", "plain"]);
+  });
+
+  it("keeps it in the full list", () => {
+    expect(visibleTo(editor, entries).map((e) => e.id)).toContain("pill");
+  });
+
+  it("no pop-up at all when the only new card wears a pill", () => {
+    expect(popupFor(editor, null, created, days(1), [entries[0]], pills)).toEqual([]);
+  });
+
+  it("frees the pop-up slot for another card instead of counting the pill card toward the cap", () => {
+    const many = [card("pill", "2026-11-21T00:00:00Z"), ...Array.from({ length: MAX_POPUP }, (_, i) => card(`c${i}`, `2026-11-1${i}T00:00:00Z`))];
+    const shown = popupFor(editor, null, created, days(1), many, pills);
+    expect(shown).toHaveLength(MAX_POPUP);
+    expect(shown.map((e) => e.id)).not.toContain("pill");
+  });
+
+  it("knows the real pill cards", () => {
+    const quickReview = WHATS_NEW.find((e) => e.id === "2026-11-21-peek-approve")!;
+    expect(pillGreets(quickReview, new Date("2026-11-30T00:00:00Z"))).toBe(true);
+    expect(pillGreets(quickReview, new Date("2026-12-10T00:00:00Z"))).toBe(false);
   });
 });
 

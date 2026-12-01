@@ -1,5 +1,7 @@
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { WHATS_NEW, type WhatsNewEntry } from "./entries";
+import { HINT_CARDS } from "./hint-ids";
+import { HINT_MAX_AGE_MS } from "./new-hint";
 
 export type { WhatsNewEntry } from "./entries";
 
@@ -80,9 +82,26 @@ export function unseenFor(
  */
 export const POPUP_COOLDOWN_HOURS = 20;
 
+const PILL_CARDS: ReadonlySet<string> = new Set(Object.values(HINT_CARDS));
+
+/**
+ * Is this card's control still wearing its "New" pill (a `HINT_CARDS` card
+ * inside the pill's 14 days)? Then the pill tells people where they work and
+ * the pop-up leaves it out; the card stays in the full list. After the pill
+ * ages out, someone who hasn't been back since it shipped still gets it in
+ * the pop-up. Why: the pop-up's "Try it" got no click after 10-31 across 83
+ * pop-ups / 19 people in 14 days (idea 1353ac, whats-new-in-place M3).
+ */
+export function pillGreets(entry: WhatsNewEntry, now: Date, pillCards: ReadonlySet<string> = PILL_CARDS): boolean {
+  if (!pillCards.has(entry.id)) return false;
+  const shipped = Date.parse(entry.shippedAt);
+  return Number.isFinite(shipped) && now.getTime() - shipped <= HINT_MAX_AGE_MS;
+}
+
 /**
  * The cards to pop up on this page load: `unseenFor`, unless the viewer
- * dismissed the pop-up less than `POPUP_COOLDOWN_HOURS` ago.
+ * dismissed the pop-up less than `POPUP_COOLDOWN_HOURS` ago, and without
+ * the cards a "New" pill is announcing in place (`pillGreets`).
  */
 export function popupFor(
   viewer: WhatsNewViewer,
@@ -90,9 +109,10 @@ export function popupFor(
   createdAt: Date,
   now: Date = new Date(),
   entries: WhatsNewEntry[] = WHATS_NEW,
+  pillCards: ReadonlySet<string> = PILL_CARDS,
 ): WhatsNewEntry[] {
   if (seenAt && now.getTime() - seenAt.getTime() < POPUP_COOLDOWN_HOURS * 3_600_000) return [];
-  return unseenFor(viewer, seenAt, createdAt, entries);
+  return unseenFor(viewer, seenAt, createdAt, entries.filter((e) => !pillGreets(e, now, pillCards)));
 }
 
 /** Would any card that could pop up now depend on what this viewer opened?

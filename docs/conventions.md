@@ -589,6 +589,9 @@ errors go to the self-hosted GlitchTip), so Dependabot and fork PRs run it too.
   on 3 visits (10-minute stretches) — per browser, `src/lib/whats-new/new-hint.ts`. Mark: `whats-new:pill:<id>`.
   The pill is `aria-hidden`, so the control's accessible name doesn't change. Why: the pop-up's cards got no
   clicks after 10-31 while most features shipped since were never opened.
+  While the pill can show (the card's first 14 days), the pop-up leaves that card out (`pillGreets` in
+  `src/lib/whats-new/index.ts`) — the pill is the announcement; the card stays in the full list, and pops up
+  after the 14 days only for someone who hasn't dismissed the pop-up since it shipped.
 - **Make it measurable.** Routes are tracked automatically (`UsageTracker`). Something that isn't a
   route — a modal, a panel, a button that matters — calls `trackUsage("<area>:<thing>")` from
   `src/lib/usage/track.ts` when it opens, and the card's `screen` names that mark or route pattern,
