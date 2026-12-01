@@ -77,6 +77,11 @@ test.describe("every brand dashboard counts toward the scan", () => {
   test.beforeAll(async ({ request }) => {
     for (const b of EXTRA_BRANDS) {
       const res = await request.post("/api/brands", { data: b });
+      // 409 = already there (a retry's second beforeAll) — re-enable it.
+      if (res.status() === 409) {
+        await request.patch(`/api/brands/${b.slug}`, { data: { disabled: false } });
+        continue;
+      }
       expect(res.ok(), `create brand ${b.slug}: ${res.status()}`).toBeTruthy();
     }
   });

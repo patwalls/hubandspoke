@@ -5,6 +5,7 @@ import { useToday } from "@/lib/hooks/use-today";
 import { format, subDays } from "date-fns";
 import { FilterPills, type FilterAccount } from "./filter-pills";
 import { MetricTiles } from "./metric-tiles";
+import { DashboardHeader } from "./dashboard-header";
 import { PeriodTable } from "./period-table";
 import type { ContentReportData } from "@/types";
 import { rehydrateReportAccounts, type HydratedContentReportData } from "@/lib/report-hydrate";
@@ -137,14 +138,7 @@ export function MATGDashboard() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-semibold text-foreground">
-          Content Command Center
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-          Track content production across all platforms
-        </p>
-      </div>
+      <DashboardHeader brand="matg" />
 
       {/* Goal tiles */}
       {data ? (
