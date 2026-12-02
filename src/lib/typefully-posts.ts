@@ -77,3 +77,48 @@ export function pickTypefullyMedia(rows: MediaRow[]): MediaRow[] {
   if (video) return [video];
   return usable.filter((r) => r.contentType.toLowerCase().startsWith("image/")).slice(0, 4);
 }
+
+/** A Typefully draft named by a link someone pasted (a comment on the post). */
+export interface DraftLink {
+  draftId: number;
+  /** The social set from `?a=`, when the link carries it. */
+  socialSetId: number | null;
+  url: string;
+}
+
+/**
+ * Typefully draft links in a piece of text, last one last (structural URL
+ * parsing, not content meaning). The writer who drafts an X thread in
+ * Typefully hands it in as a comment with the draft's share link,
+ * `https://typefully.com/?a=<social set>&d=<draft id>`; comment bodies are
+ * HTML, so `&amp;` is read as `&`. The app's own `/d/<id>` links count too.
+ */
+export function parseTypefullyDraftLinks(text: string | null | undefined): DraftLink[] {
+  if (!text) return [];
+  const out: DraftLink[] = [];
+  const re = /https?:\/\/(?:www\.)?typefully\.com\/[^\s"'<>)]*/gi;
+  for (const m of text.matchAll(re)) {
+    const raw = m[0].replace(/&amp;/g, "&").replace(/[.,;:!?]+$/, "");
+    let u: URL;
+    try {
+      u = new URL(raw);
+    } catch {
+      continue;
+    }
+    const pathId = u.pathname.match(/^\/d\/(\d+)\/?$/)?.[1];
+    const d = u.searchParams.get("d") ?? pathId ?? null;
+    if (!d || !/^\d+$/.test(d)) continue;
+    const a = u.searchParams.get("a");
+    out.push({ draftId: Number(d), socialSetId: a && /^\d+$/.test(a) ? Number(a) : null, url: raw });
+  }
+  return out;
+}
+
+/** The draft a post was handed in with: the last link on this social set. */
+export function pickHandedInDraft(links: DraftLink[], socialSetId: number): DraftLink | null {
+  for (let i = links.length - 1; i >= 0; i--) {
+    const l = links[i];
+    if (l.socialSetId === null || l.socialSetId === socialSetId) return l;
+  }
+  return null;
+}
