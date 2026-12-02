@@ -148,6 +148,7 @@ import { recordVisit } from "@/lib/hooks/use-recent-items";
 import { startVisibleInterval } from "@/lib/visible-interval";
 import { validatePublishedLinkPlatform } from "@/lib/published-link-validation";
 import { trackUsage } from "@/lib/usage/track";
+import { StatusAge, type StatusSinceProp } from "@/components/dashboard/status-age";
 import { usePostReadMarks } from "./use-post-read-marks";
 import { leaveRun, readRun, saveRun } from "@/lib/production/run";
 import { nextAfterPublish, READY, type MyWorkNext, type PublishNext } from "@/lib/publish/next-after-publish";
@@ -359,6 +360,9 @@ interface ContentDetailProps {
   /** This post against its account's usual (server-computed; null when the
    *  account has no usual yet or the post isn't live). Views card footer. */
   againstUsual?: AgainstUsual | null;
+  /** When the post entered the status it loaded in, and who moved it
+   *  (server-read; null when unknown). The status chip's age. */
+  statusSince?: StatusSinceProp | null;
 }
 
 const FALLBACK_STATUS_OPTIONS: StatusOption[] = [
@@ -482,7 +486,7 @@ const DETAIL_TAB_VALUES = [
 ] as const;
 type DetailTab = (typeof DETAIL_TAB_VALUES)[number];
 
-export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, statuses, isAdmin, initialData, againstUsual = null }: ContentDetailProps) {
+export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, statuses, isAdmin, initialData, againstUsual = null, statusSince = null }: ContentDetailProps) {
   const hydrated = useHydrated();
   // You've opened the post — its notifications are no longer news.
   useMarkPostNotificationsRead(contentId);
@@ -2734,6 +2738,10 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                 ))}
               </SelectContent>
             </Select>
+
+            {/* How long it has sat in this status ("3d"; amber once a
+             *  hand-off is stuck, same rule as the In Production list). */}
+            <StatusAge brand={brand} status={status} since={statusSince} />
 
             {/* One-click handoff: status + editor together, the way the
              *  team passes work along (Assigned → reviewer, Review → back
