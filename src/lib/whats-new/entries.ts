@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-post-status-age",
+    shippedAt: "2026-12-02T08:51:32Z",
+    kind: "feature",
+    title: "Posts say how long they've waited",
+    body: "On a post's page, next to its status, you'll now see how long it has been there, like \"5h\" or \"3d\". A post stuck in Review or Ready To Publish for 3 days or more says \"waiting 4d\" in amber, the same as on In Production. Hover to see since when and who moved it.",
+    href: "/[brand]/production",
+    screen: "content:status-age:waiting",
+    audience: { usersOf: ["/[brand]/content/[id]"] },
+  },
+  {
     id: "2026-12-02-skip-from-the-moment",
     shippedAt: "2026-12-02T02:26:56Z",
     kind: "feature",
