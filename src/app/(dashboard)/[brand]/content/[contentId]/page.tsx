@@ -13,7 +13,8 @@ import { auth } from "@/lib/auth";
 import { isUuid } from "@/lib/uuid";
 import { isAdminNow } from "@/lib/brand-access";
 import { getPostAgainstUsual } from "@/lib/db/winners";
-import { getStatusSince } from "@/lib/production/status-since-query";
+import { getStatusMovers, getStatusSince } from "@/lib/production/status-since-query";
+import { pickStatusHolder } from "@/lib/production/status-holder";
 
 interface ContentDetailPageProps {
   params: Promise<{ brand: string; contentId: string }>;
@@ -79,14 +80,26 @@ export default async function BrandContentDetailPage({
   // The status chip's age ("3d" / "waiting 5d"): nice-to-have, so a
   // failure just hides it (reported, never silent).
   const loadedStatus = detailPayload?.item?.status ?? null;
-  const [isAdmin, since] = await Promise.all([
+  const [isAdmin, since, movers] = await Promise.all([
     isAdminNow(session),
     getStatusSince(contentId, loadedStatus).catch((err) => {
       Sentry.captureException(err, { tags: { surface: "detail-status-since", contentId } });
       return null;
     }),
+    // Who moves this brand's posts out of the loaded status — the chip's
+    // "· with Kate" (only when one person is clear). Same fail-soft rule.
+    getStatusMovers(detailPayload?.item?.brand, loadedStatus).catch((err) => {
+      Sentry.captureException(err, { tags: { surface: "detail-status-movers", contentId } });
+      return [];
+    }),
   ]);
   const statusSince = since && loadedStatus ? { status: loadedStatus, ...since } : null;
+  const statusHolder = pickStatusHolder({
+    status: loadedStatus,
+    editor: detailPayload?.editor ?? null,
+    movers,
+    viewerId: session?.user?.id ?? null,
+  });
   const accounts = accountRows.map((a) => ({
     id: a.id,
     brandSlug: a.brandSlug,
@@ -123,6 +136,7 @@ export default async function BrandContentDetailPage({
       isAdmin={isAdmin}
       againstUsual={againstUsual}
       statusSince={statusSince}
+      statusHolder={statusHolder}
     />
   );
 }

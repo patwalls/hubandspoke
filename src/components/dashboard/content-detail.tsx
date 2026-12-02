@@ -149,6 +149,7 @@ import { startVisibleInterval } from "@/lib/visible-interval";
 import { validatePublishedLinkPlatform } from "@/lib/published-link-validation";
 import { trackUsage } from "@/lib/usage/track";
 import { StatusAge, type StatusSinceProp } from "@/components/dashboard/status-age";
+import type { StatusHolder } from "@/lib/production/status-holder";
 import { usePostReadMarks } from "./use-post-read-marks";
 import { leaveRun, readRun, saveRun } from "@/lib/production/run";
 import { nextAfterPublish, READY, type MyWorkNext, type PublishNext } from "@/lib/publish/next-after-publish";
@@ -363,6 +364,9 @@ interface ContentDetailProps {
   /** When the post entered the status it loaded in, and who moved it
    *  (server-read; null when unknown). The status chip's age. */
   statusSince?: StatusSinceProp | null;
+  /** Who holds the loaded status's next step, when one person is clear
+   *  (server-read). The status chip's "· with Kate". */
+  statusHolder?: StatusHolder | null;
 }
 
 const FALLBACK_STATUS_OPTIONS: StatusOption[] = [
@@ -486,7 +490,7 @@ const DETAIL_TAB_VALUES = [
 ] as const;
 type DetailTab = (typeof DETAIL_TAB_VALUES)[number];
 
-export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, statuses, isAdmin, initialData, againstUsual = null, statusSince = null }: ContentDetailProps) {
+export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, statuses, isAdmin, initialData, againstUsual = null, statusSince = null, statusHolder = null }: ContentDetailProps) {
   const hydrated = useHydrated();
   // You've opened the post — its notifications are no longer news.
   useMarkPostNotificationsRead(contentId);
@@ -2740,8 +2744,21 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
             </Select>
 
             {/* How long it has sat in this status ("3d"; amber once a
-             *  hand-off is stuck, same rule as the In Production list). */}
-            <StatusAge brand={brand} status={status} since={statusSince} />
+             *  hand-off is stuck, same rule as the In Production list),
+             *  and who holds the next step ("· with Kate"). */}
+            <StatusAge
+              brand={brand}
+              status={status}
+              since={statusSince}
+              // An Assigned post is with its editor: stale once the editor
+              // is changed on this page.
+              holder={
+                statusHolder &&
+                (statusHolder.status !== "Assigned" || statusHolder.personId === editorUserId)
+                  ? statusHolder
+                  : null
+              }
+            />
 
             {/* One-click handoff: status + editor together, the way the
              *  team passes work along (Assigned → reviewer, Review → back

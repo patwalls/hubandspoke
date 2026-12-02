@@ -4,7 +4,8 @@ import postgres from "postgres";
 // The post page says how long a post has sat in its status, beside the
 // status chip: muted "5h" normally, amber "waiting 4d" once a hand-off
 // (Review / Ready To Publish) is stuck — the same rule as the In Production
-// list. Moving the status on the page restarts the clock.
+// list. Moving the status on the page restarts the clock. When one person
+// clearly holds the next step, it says who ("· with Noa", or "with you").
 test("a post page says how long the post has waited in its status", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
@@ -35,7 +36,7 @@ test("a post page says how long the post has waited in its status", async ({ pag
         await sql`
           INSERT INTO content_events (content_item_id, user_id, event_type, payload, created_at)
           VALUES (${id}, ${mover.id}, 'status_change',
-            ${sql.json({ type: "status_change", from: "Assigned", to: status })}, now() - ${enteredAgo}::interval)`;
+            ${sql.json({ type: "status_change", from: status === "Assigned" ? "Idea" : "Assigned", to: status })}, now() - ${enteredAgo}::interval)`;
       }
       return id;
     };
@@ -77,6 +78,36 @@ test("a post page says how long the post has waited in its status", async ({ pag
     await dismissWhatsNew();
     const stuck = page.getByTestId("post-status-age");
     await expect(stuck).toHaveText("waiting 4d");
+
+    // Who holds the next step (M2): one person moves this brand's Review
+    // posts on → "· with <first name>"; an Assigned post is with its editor
+    // (the reader here → "with you").
+    for (let i = 0; i < 6; i++) {
+      const doneId = await create(`E2E reviewed ${stamp}-${i}`, "Published", null);
+      await sql`
+        INSERT INTO content_events (content_item_id, user_id, event_type, payload, created_at)
+        VALUES (${doneId}, ${mover.id}, 'status_change',
+          ${sql.json({ type: "status_change", from: "Review", to: "Published" })}, now() - interval '1 day')`;
+    }
+    const heldId = await create(`E2E held review ${stamp}`, "Review", "5 hours 10 minutes");
+    await page.goto(`/starter-story/content/${heldId}`);
+    await page.waitForLoadState("networkidle");
+    await dismissWhatsNew();
+    const held = page.getByTestId("post-status-age");
+    await expect(held).toHaveText("5h · with Noa");
+    await expect(held).toHaveAttribute("title", /With Noa: moved 6 of \d+ of this brand's Review posts on in 30 days/);
+
+    const mineId = await create(`E2E mine assigned ${stamp}`, "Assigned", "2 hours 5 minutes");
+    await page.goto(`/starter-story/content/${mineId}`);
+    await page.waitForLoadState("networkidle");
+    await dismissWhatsNew();
+    await expect(page.getByTestId("post-status-age")).toHaveText("2h · with you");
+
+    // The shot: the stuck Review post, now saying whose turn it is.
+    await page.goto(`/starter-story/content/${stuckId}`);
+    await page.waitForLoadState("networkidle");
+    await dismissWhatsNew();
+    await expect(page.getByTestId("post-status-age")).toHaveText("waiting 4d · with Noa");
 
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: false });
