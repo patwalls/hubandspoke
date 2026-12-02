@@ -70,11 +70,13 @@ test("bell rows say where each post stands now", async ({ page }) => {
     await expect(row(unknown)).toBeVisible();
     await expect(row(unknown).getByTestId("notification-status")).toHaveCount(0);
     if (process.env.E2E_SHOT) {
-      // The list's background refresh can close the popover; reopen for the shot.
-      if (!(await row(moved).isVisible())) {
-        await page.getByRole("button", { name: "Notifications" }).click();
-      }
+      // In Production's background refresh can take focus and close the
+      // popover mid-animation; take the shot on a quieter page.
+      await page.goto("/my-work");
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: "Notifications" }).click();
       await expect(row(moved).getByTestId("notification-status")).toBeVisible();
+      await page.waitForTimeout(400);
       await page.screenshot({ path: process.env.E2E_SHOT });
     }
   } finally {
