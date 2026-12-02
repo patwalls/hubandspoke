@@ -45,19 +45,35 @@ const GROUP_BY_TITLE: Record<string, string> = {
   postType: "Post Type",
 };
 
-/** Fold the person's own range / interval picks into this browser's habits. */
-function rememberPicks(prev: Record<string, string>, next: Record<string, string>) {
+/** The dashboard's own defaults — a habit equal to these restores nothing. */
+const VIEW_DEFAULTS = { range: "90d", viewType: "weekly" } as const;
+
+/**
+ * Fold the person's own range / interval picks into this browser's habits.
+ * Only the first pick of each filter per visit counts (`counted`, one Set
+ * per mount) — later picks in the same visit are exploring (view-habit.ts).
+ */
+function rememberPicks(
+  prev: Record<string, string>,
+  next: Record<string, string>,
+  counted: Set<string>,
+) {
   try {
     const now = new Date();
     const day = format(now, "yyyy-MM-dd");
     let habits = parseHabits(window.localStorage.getItem(VIEW_HABITS_STORAGE_KEY));
-    if (prev.startDate !== next.startDate || prev.endDate !== next.endDate) {
-      habits = recordPick(habits, "range", activePresetValue(next.startDate, next.endDate, now), "90d", day);
+    let changed = false;
+    if ((prev.startDate !== next.startDate || prev.endDate !== next.endDate) && !counted.has("range")) {
+      counted.add("range");
+      habits = recordPick(habits, "range", activePresetValue(next.startDate, next.endDate, now), day);
+      changed = true;
     }
-    if (prev.viewType !== next.viewType) {
-      habits = recordPick(habits, "viewType", next.viewType, "weekly", day);
+    if (prev.viewType !== next.viewType && !counted.has("viewType")) {
+      counted.add("viewType");
+      habits = recordPick(habits, "viewType", next.viewType, day);
+      changed = true;
     }
-    window.localStorage.setItem(VIEW_HABITS_STORAGE_KEY, JSON.stringify(habits));
+    if (changed) window.localStorage.setItem(VIEW_HABITS_STORAGE_KEY, JSON.stringify(habits));
   } catch {
     // Private mode / quota — the dashboard just opens on its defaults.
   }
@@ -125,6 +141,8 @@ export function ContentReport({ brand }: { brand: string }) {
   // Set while we apply a remembered view, so that URL change isn't counted
   // as the person picking it (no filter mark, no habit update).
   const restoringSearch = useRef<string | null>(null);
+  // Filters whose first pick this visit is already counted as a habit.
+  const countedThisVisit = useRef(new Set<string>());
   useEffect(() => {
     const values = filters.values as Record<string, string>;
     const prev = lastFilters.current;
@@ -135,7 +153,7 @@ export function ContentReport({ brand }: { brand: string }) {
       return;
     }
     for (const mark of dashboardFilterMarks(prev.values, values)) trackUsage(mark, brand);
-    rememberPicks(prev.values, values);
+    rememberPicks(prev.values, values, countedThisVisit.current);
   }, [search, filters.values, brand]);
 
   // Open on the range / interval this browser keeps picking (view-habit.ts).
@@ -148,7 +166,11 @@ export function ContentReport({ brand }: { brand: string }) {
     if (["startDate", "endDate", "viewType"].some((k) => searchParams.has(k))) return;
     let habits;
     try {
-      habits = habitsToRestore(parseHabits(window.localStorage.getItem(VIEW_HABITS_STORAGE_KEY)));
+      habits = habitsToRestore(
+        parseHabits(window.localStorage.getItem(VIEW_HABITS_STORAGE_KEY)),
+        format(new Date(), "yyyy-MM-dd"),
+        VIEW_DEFAULTS,
+      );
     } catch {
       return;
     }
