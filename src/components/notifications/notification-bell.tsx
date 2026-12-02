@@ -14,6 +14,7 @@ import {
 import type { NotificationItem } from "@/lib/notifications/to-item";
 import { PostTypeTag } from "@/components/my-work/up-next";
 import { notificationText } from "@/lib/notifications/text";
+import { bellStatus } from "@/lib/notifications/bell-status";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/notifications/unread";
 
 type ApiShape = {
@@ -81,6 +82,12 @@ export function NotificationBell() {
       onOpenChange={(next) => {
         setOpen(next);
         if (next) trackUsage("notifications:bell");
+        // Did the rows' "now Published" / "still in Review" get seen? (post-says-where-it-stands M3)
+        if (
+          next &&
+          items.some((n) => bellStatus(n.item?.status, n.item?.statusSince, n.createdAt))
+        )
+          trackUsage("notifications:status-shown");
       }}
     >
       <PopoverTrigger
@@ -161,6 +168,7 @@ function NotificationRow({
   const title = n.item?.title || "(Untitled)";
 
   const { headline: summary, excerpt: body } = notificationText(n.payload, actorName);
+  const stands = bellStatus(n.item?.status, n.item?.statusSince, n.createdAt);
 
   return (
     <Link
@@ -194,6 +202,17 @@ function NotificationRow({
         )}
         <p className="text-[10px] text-muted-foreground mt-1 tabular-nums">
           {formatRelative(n.createdAt)}
+          {/* Where the post stands now, so a reader needn't open it to check. */}
+          {stands && (
+            <span
+              data-testid="notification-status"
+              title={stands.title}
+              className={cn(stands.waiting && "text-amber-700 dark:text-amber-400")}
+            >
+              {" · "}
+              {stands.label}
+            </span>
+          )}
         </p>
       </div>
     </Link>
