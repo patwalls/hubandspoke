@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { contentEvents, productionItems, users } from "@/lib/db/schema";
 import type { StatusMover } from "./status-holder";
@@ -73,4 +73,36 @@ export async function getStatusMovers(
     .orderBy(desc(n))
     .limit(5);
   return rows.map((r) => ({ id: r.id, name: r.name, n: Number(r.n) }));
+}
+
+/**
+ * getStatusSince for many posts in one read — the header bell's
+ * "now Published" / "still in Review · 3d" (lib/notifications/bell-status).
+ * Same rule: the latest real move INTO each post's current status.
+ * Returns id → ISO time; posts with no recorded move are absent.
+ */
+export async function getStatusSinceMany(
+  itemIds: readonly string[],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(itemIds)];
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .selectDistinctOn([contentEvents.contentItemId], {
+      id: contentEvents.contentItemId,
+      at: contentEvents.createdAt,
+    })
+    .from(contentEvents)
+    .innerJoin(productionItems, eq(productionItems.id, contentEvents.contentItemId))
+    .where(
+      and(
+        inArray(contentEvents.contentItemId, ids),
+        eq(contentEvents.eventType, "status_change"),
+        sql`${contentEvents.payload}->>'to' = ${productionItems.status}`,
+        sql`${contentEvents.payload}->>'from' IS DISTINCT FROM ${productionItems.status}`,
+      ),
+    )
+    .orderBy(contentEvents.contentItemId, desc(contentEvents.createdAt));
+  for (const r of rows) out.set(r.id, r.at.toISOString());
+  return out;
 }

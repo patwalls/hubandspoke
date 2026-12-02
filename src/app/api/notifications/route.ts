@@ -9,6 +9,7 @@ import {
 } from "@/lib/db/schema";
 import { toNotificationItem } from "@/lib/notifications/to-item";
 import { badgeWindowStart } from "@/lib/notifications/unread";
+import { getStatusSinceMany } from "@/lib/production/status-since-query";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
       itemTitle: productionItems.title,
       itemBrand: productionItems.brand,
       itemPostType: productionItems.postType,
+      itemStatus: productionItems.status,
       actorName: users.name,
       actorEmail: users.email,
       actorAvatarUrl: users.avatarUrl,
@@ -67,8 +69,18 @@ export async function GET(request: NextRequest) {
       )
     );
 
+  // Where each post stands now ("now Published", "still in Review · 3d").
+  const since = await getStatusSinceMany(
+    rows.flatMap((r) => (r.contentItemId ? [r.contentItemId] : [])),
+  );
+
   return NextResponse.json({
-    items: rows.map(toNotificationItem),
+    items: rows.map((r) =>
+      toNotificationItem({
+        ...r,
+        itemStatusSince: r.contentItemId ? (since.get(r.contentItemId) ?? null) : null,
+      }),
+    ),
     unreadCount: Number(unreadCount),
   });
 }

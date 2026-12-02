@@ -20,6 +20,11 @@ export type NotificationItem = {
     title: string | null;
     brand: string;
     postType: string | null;
+    /** The post's status now, and when it entered it (ISO) — the bell's
+     *  "now Published" / "still in Review · 3d". Optional: other readers of
+     *  this shape don't fetch them. */
+    status?: string | null;
+    statusSince?: string | null;
   } | null;
   actor: {
     id: string;
@@ -42,6 +47,8 @@ export interface NotificationRow {
   itemTitle: string | null;
   itemBrand: string | null;
   itemPostType: string | null;
+  itemStatus?: string | null;
+  itemStatusSince?: string | null;
   actorName: string | null;
   actorEmail: string | null;
   actorAvatarUrl: string | null;
@@ -62,6 +69,8 @@ export function toNotificationItem(r: NotificationRow): NotificationItem {
           title: r.itemTitle,
           brand: r.itemBrand ?? "",
           postType: r.itemPostType,
+          status: r.itemStatus ?? null,
+          statusSince: r.itemStatusSince ?? null,
         }
       : null,
     actor: r.actorUserId
