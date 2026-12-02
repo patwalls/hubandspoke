@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, gt, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, lt, gt, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accounts, contentDrafts, productionItemMedia, productionItems } from "@/lib/db/schema";
+import { accounts, contentComments, contentDrafts, productionItemMedia, productionItems } from "@/lib/db/schema";
 import { getPresignedGetUrl } from "@/lib/s3";
 import {
   createTypefullyDraft,
@@ -12,7 +12,7 @@ import {
   type TypefullyDraft,
   type TypefullyPlatform,
 } from "@/lib/typefully";
-import { pickTypefullyMedia, planTypefullyPosts, typefullyExtension } from "@/lib/typefully-posts";
+import { parseTypefullyDraftLinks, pickHandedInDraft, pickTypefullyMedia, planTypefullyPosts, typefullyExtension } from "@/lib/typefully-posts";
 import { publishItemWithLink } from "@/lib/services/publish-item";
 import { recordToolAction } from "@/lib/services/content-events";
 
@@ -59,6 +59,110 @@ export async function findPostsNeedingTypefullyDraft(now = new Date(), limit = 2
     .orderBy(asc(productionItems.createdAt))
     .limit(limit);
   return rows.map((r) => r.id);
+}
+
+/**
+ * Handed-in drafts (2026-12-02). A writer who drafts an X thread in
+ * Typefully herself hands it in as a comment with the draft's link
+ * (`typefully.com/?a=<set>&d=<id>`) and moves the post to Review. We never
+ * followed that draft, so the post had to be marked Published by hand, and
+ * once it reached Ready To Publish the sweep would have made a second
+ * draft of the same thread. Following the linked draft fixes both.
+ */
+export interface HandedInCandidate {
+  id: string;
+  socialSetId: number;
+  bodies: string[];
+}
+
+/** X / LinkedIn posts not live yet, with no draft of ours, whose comments
+ *  (last 30 days) link a Typefully draft. Oldest comment first per post. */
+export async function findPostsWithHandedInTypefullyDraft(now = new Date(), limit = 10): Promise<HandedInCandidate[]> {
+  const rows = await db
+    .select({ id: productionItems.id, socialSetId: accounts.typefullySocialSetId, body: contentComments.body })
+    .from(productionItems)
+    .innerJoin(accounts, eq(accounts.id, productionItems.accountId))
+    .innerJoin(contentComments, eq(contentComments.contentItemId, productionItems.id))
+    .where(
+      and(
+        inArray(productionItems.postType, [...TYPEFULLY_POST_TYPES]),
+        notInArray(productionItems.status, ["Published", "Killed"]),
+        isNull(productionItems.publishedLink),
+        isNull(productionItems.typefullyDraftId),
+        isNull(productionItems.typefullyError),
+        isNull(productionItems.deletedAt),
+        isNotNull(accounts.typefullySocialSetId),
+        isNull(accounts.deletedAt),
+        ilike(contentComments.body, "%typefully.com/%"),
+        gt(contentComments.createdAt, new Date(now.getTime() - DRAFT_LOOKBACK_DAYS * 86_400_000)),
+      ),
+    )
+    .orderBy(asc(contentComments.createdAt))
+    .limit(limit * 5);
+  const byId = new Map<string, HandedInCandidate>();
+  for (const r of rows) {
+    if (r.socialSetId == null) continue;
+    const c = byId.get(r.id) ?? { id: r.id, socialSetId: r.socialSetId, bodies: [] };
+    c.bodies.push(r.body);
+    byId.set(r.id, c);
+  }
+  return [...byId.values()].slice(0, limit);
+}
+
+export type AdoptOutcome =
+  | { kind: "adopted"; draftId: number; published: boolean }
+  | { kind: "skipped"; reason: string };
+
+/**
+ * Follow the Typefully draft a post was handed in with: store it as the
+ * post's draft (so the sweep, the webhook and the leftover cleanup treat it
+ * like one we made) and, if Typefully already posted it, mark the post
+ * Published now. A link to another post's draft, another social set, or a
+ * draft Typefully doesn't know (404) is left alone.
+ */
+export async function adoptHandedInTypefullyDraft(c: HandedInCandidate): Promise<AdoptOutcome> {
+  const link = pickHandedInDraft(c.bodies.flatMap((b) => parseTypefullyDraftLinks(b)), c.socialSetId);
+  if (!link) return { kind: "skipped", reason: "no draft link on this social set" };
+  const owner = await postForTypefullyDraft(link.draftId);
+  if (owner && owner !== c.id) return { kind: "skipped", reason: "draft belongs to another post" };
+
+  let draft: TypefullyDraft;
+  try {
+    draft = await fetchTypefullyDraft({ socialSetId: c.socialSetId, draftId: link.draftId });
+  } catch (err) {
+    if (err instanceof TypefullyApiError && (err.status === 404 || err.status === 403)) {
+      return { kind: "skipped", reason: `draft not found (${err.status})` };
+    }
+    throw err;
+  }
+  if (draft.social_set_id !== c.socialSetId) return { kind: "skipped", reason: "draft is on another social set" };
+
+  // Only claim it if nobody did in the meantime (a second sweep, a click).
+  const claimed = await db
+    .update(productionItems)
+    .set({
+      typefullyDraftId: draft.id,
+      typefullyStatus: draft.status,
+      typefullyShareUrl: draft.share_url,
+      typefullyPrivateUrl: draft.private_url,
+      typefullyScheduledDate: draft.scheduled_date ? new Date(draft.scheduled_date) : null,
+      typefullyPublishedAt: draft.published_at ? new Date(draft.published_at) : null,
+    })
+    .where(and(eq(productionItems.id, c.id), isNull(productionItems.typefullyDraftId)))
+    .returning({ id: productionItems.id });
+  if (claimed.length === 0) return { kind: "skipped", reason: "already has a draft" };
+
+  await recordToolAction({
+    contentItemId: c.id,
+    userId: null,
+    tool: "typefully",
+    action: "draft_linked",
+    status: "info",
+    label: "Following the Typefully draft from the comments",
+    url: draft.private_url ?? link.url,
+  });
+  const out = await syncTypefullyPublished(c.id, draft);
+  return { kind: "adopted", draftId: draft.id, published: out.kind === "published" };
 }
 
 /** Posts with a Typefully draft that aren't marked live yet. */

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { contentEvents, productionItems } from "@/lib/db/schema";
 import {
   createTestAccount,
+  createTestComment,
   createTestContentDraft,
   createTestMedia,
   createTestProductionItem,
@@ -15,10 +16,12 @@ vi.mock("@/lib/s3", async (orig) => ({
 }));
 
 const {
+  adoptHandedInTypefullyDraft,
   cleanupLeftoverTypefullyDraft,
   createTypefullyDraftForPost,
   findLeftoverTypefullyDrafts,
   findPostsNeedingTypefullyDraft,
+  findPostsWithHandedInTypefullyDraft,
   syncTypefullyPublished,
 } = await import("./typefully-sync");
 
@@ -217,5 +220,84 @@ describe("leftover Typefully drafts", () => {
     expect(await findLeftoverTypefullyDrafts(500)).not.toContain(waiting.id);
     expect(await cleanupLeftoverTypefullyDraft(waiting.id)).toEqual({ kind: "kept", reason: "post is Ready To Publish" });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("handed-in Typefully drafts", () => {
+  // The bug (found 2026-12-02): a writer drafts an X thread in Typefully and
+  // hands it in as a comment with the draft's link, then moves the post to
+  // Review. We never followed that draft: the post sat in Review until the
+  // curator pasted the live link by hand (up to 14 days), and moving it to
+  // Ready To Publish made the sweep draft the same thread a second time.
+  const draftId = () => 5_000_000 + Math.floor(Math.random() * 1_000_000);
+  const handIn = (id: number, set = 193209) =>
+    `<p><a href="https://typefully.com/?a=${set}&amp;d=${id}">https://typefully.com/?a=${set}&amp;d=${id}</a></p>`;
+  const draftBody = (id: number, status: string, set = 193209) =>
+    json({ id, social_set_id: set, status, scheduled_date: null, published_at: status === "published" ? "2026-12-01T15:00:00Z" : null, share_url: null, private_url: `https://typefully.com/d/${id}`, x_published_url: status === "published" ? `https://x.com/s/status/${id}` : null });
+
+  it("follows the linked draft, so Ready To Publish doesn't make a second one", async () => {
+    const id = draftId();
+    const post = await readyXPost({ status: "Review" });
+    await createTestComment({ contentItemId: post.id, body: handIn(id) });
+    const found = (await findPostsWithHandedInTypefullyDraft(new Date(), 500)).find((c) => c.id === post.id);
+    expect(found).toBeTruthy();
+    routes = [[new RegExp(`^GET .*/social-sets/193209/drafts/${id}`), () => draftBody(id, "draft")]];
+
+    expect(await adoptHandedInTypefullyDraft(found!)).toEqual({ kind: "adopted", draftId: id, published: false });
+    const [row] = await db.select().from(productionItems).where(eq(productionItems.id, post.id));
+    expect(row.typefullyDraftId).toBe(id);
+    expect(row.typefullyStatus).toBe("draft");
+    expect((await findPostsWithHandedInTypefullyDraft(new Date(), 500)).map((c) => c.id)).not.toContain(post.id);
+
+    await db.update(productionItems).set({ status: "Ready To Publish" }).where(eq(productionItems.id, post.id));
+    expect(await findPostsNeedingTypefullyDraft(new Date(), 500)).not.toContain(post.id);
+    const events = await db.select().from(contentEvents).where(eq(contentEvents.contentItemId, post.id));
+    expect(events.some((e) => (e.payload as { action?: string } | null)?.action === "draft_linked")).toBe(true);
+  });
+
+  it("marks the post Published at once when Typefully already posted the draft", async () => {
+    const id = draftId();
+    const post = await readyXPost({ status: "Review" });
+    await createTestComment({ contentItemId: post.id, body: handIn(id) });
+    routes = [[new RegExp(`^GET .*/drafts/${id}`), () => draftBody(id, "published")]];
+    const found = (await findPostsWithHandedInTypefullyDraft(new Date(), 500)).find((c) => c.id === post.id)!;
+
+    expect(await adoptHandedInTypefullyDraft(found)).toEqual({ kind: "adopted", draftId: id, published: true });
+    const [row] = await db.select().from(productionItems).where(eq(productionItems.id, post.id));
+    expect(row.status).toBe("Published");
+    expect(row.publishedLink).toBe(`https://x.com/s/status/${id}`);
+  });
+
+  it("leaves links to another social set, a draft Typefully doesn't know, and another post's draft", async () => {
+    const otherSet = await readyXPost({ status: "Review" });
+    await createTestComment({ contentItemId: otherSet.id, body: handIn(draftId(), 555) });
+    const c1 = (await findPostsWithHandedInTypefullyDraft(new Date(), 500)).find((c) => c.id === otherSet.id)!;
+    expect(await adoptHandedInTypefullyDraft(c1)).toEqual({ kind: "skipped", reason: "no draft link on this social set" });
+
+    const gone = draftId();
+    const missing = await readyXPost({ status: "Review" });
+    await createTestComment({ contentItemId: missing.id, body: handIn(gone) });
+    routes = [[new RegExp(`^GET .*/drafts/${gone}`), () => json({ detail: "Not found" }, 404)]];
+    const c2 = (await findPostsWithHandedInTypefullyDraft(new Date(), 500)).find((c) => c.id === missing.id)!;
+    expect(await adoptHandedInTypefullyDraft(c2)).toEqual({ kind: "skipped", reason: "draft not found (404)" });
+
+    const shared = draftId();
+    const owner = await readyXPost();
+    await db.update(productionItems).set({ typefullyDraftId: shared }).where(eq(productionItems.id, owner.id));
+    const copy = await readyXPost({ status: "Review" });
+    await createTestComment({ contentItemId: copy.id, body: handIn(shared) });
+    const c3 = (await findPostsWithHandedInTypefullyDraft(new Date(), 500)).find((c) => c.id === copy.id)!;
+    expect(await adoptHandedInTypefullyDraft(c3)).toEqual({ kind: "skipped", reason: "draft belongs to another post" });
+    const [row] = await db.select().from(productionItems).where(eq(productionItems.id, copy.id));
+    expect(row.typefullyDraftId).toBeNull();
+  });
+
+  it("ignores posts already live, killed, or not X / LinkedIn", async () => {
+    const live = await readyXPost({ status: "Published" });
+    const killed = await readyXPost({ status: "Killed" });
+    for (const p of [live, killed]) await createTestComment({ contentItemId: p.id, body: handIn(draftId()) });
+    const ids = (await findPostsWithHandedInTypefullyDraft(new Date(), 500)).map((c) => c.id);
+    expect(ids).not.toContain(live.id);
+    expect(ids).not.toContain(killed.id);
   });
 });

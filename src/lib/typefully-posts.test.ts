@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planTypefullyPosts, pickTypefullyMedia, typefullyExtension, type MediaRow } from "./typefully-posts";
+import { parseTypefullyDraftLinks, pickHandedInDraft, planTypefullyPosts, pickTypefullyMedia, typefullyExtension, type MediaRow } from "./typefully-posts";
 import { typefullyPublishedUrl } from "./typefully";
 
 describe("planTypefullyPosts", () => {
@@ -67,5 +67,39 @@ describe("typefullyPublishedUrl", () => {
     expect(typefullyPublishedUrl({ status: "published", x_published_url: null, linkedin_published_url: "https://www.linkedin.com/feed/update/urn:li:share:1" }, "linkedin")).toBe(
       "https://www.linkedin.com/feed/update/urn:li:share:1",
     );
+  });
+});
+
+describe("parseTypefullyDraftLinks", () => {
+  // The shape a writer hands an X thread in with (a comment body, HTML).
+  const comment = '<p><a href="https://typefully.com/?a=193209&amp;d=12282127" target="_blank">https://typefully.com/?a=193209&amp;d=12282127</a></p>';
+
+  it("reads the social set and draft id from a pasted share link, &amp; and all", () => {
+    const links = parseTypefullyDraftLinks(comment);
+    expect(links[0]).toEqual({ draftId: 12282127, socialSetId: 193209, url: "https://typefully.com/?a=193209&d=12282127" });
+  });
+
+  it("reads the app's own /d/<id> links without a social set", () => {
+    expect(parseTypefullyDraftLinks("ready: https://typefully.com/d/777.")).toEqual([
+      { draftId: 777, socialSetId: null, url: "https://typefully.com/d/777" },
+    ]);
+  });
+
+  it("ignores Typefully links that name no draft, and other sites", () => {
+    expect(parseTypefullyDraftLinks("see https://typefully.com/ and https://typefully.com/?a=1 and https://x.com/?d=5")).toEqual([]);
+    expect(parseTypefullyDraftLinks(null)).toEqual([]);
+  });
+});
+
+describe("pickHandedInDraft", () => {
+  it("takes the last link on the post's social set, skipping other sets", () => {
+    const links = [
+      { draftId: 1, socialSetId: 193209, url: "a" },
+      { draftId: 2, socialSetId: 555, url: "b" },
+    ];
+    expect(pickHandedInDraft(links, 193209)?.draftId).toBe(1);
+    expect(pickHandedInDraft(links, 555)?.draftId).toBe(2);
+    expect(pickHandedInDraft([{ draftId: 3, socialSetId: null, url: "c" }], 193209)?.draftId).toBe(3);
+    expect(pickHandedInDraft(links, 42)).toBeNull();
   });
 });
