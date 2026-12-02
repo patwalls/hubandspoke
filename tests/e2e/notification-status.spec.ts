@@ -69,7 +69,14 @@ test("bell rows say where each post stands now", async ({ page }) => {
     await expect(stuckStatus).toHaveAttribute("title", /^In Review since /);
     await expect(row(unknown)).toBeVisible();
     await expect(row(unknown).getByTestId("notification-status")).toHaveCount(0);
-    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
+    if (process.env.E2E_SHOT) {
+      // The list's background refresh can close the popover; reopen for the shot.
+      if (!(await row(moved).isVisible())) {
+        await page.getByRole("button", { name: "Notifications" }).click();
+      }
+      await expect(row(moved).getByTestId("notification-status")).toBeVisible();
+      await page.screenshot({ path: process.env.E2E_SHOT });
+    }
   } finally {
     await sql.end();
   }
