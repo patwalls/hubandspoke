@@ -60,7 +60,9 @@ test("bell rows say where each post stands now", async ({ page }) => {
     }
 
     await page.getByRole("button", { name: "Notifications" }).click();
-    const row = (t: string) => page.getByRole("link", { name: new RegExp(t) });
+    // Bell rows only (the In Production list links the same titles).
+    const row = (t: string) =>
+      page.locator("a:has([data-notification-platform])", { hasText: t });
     await expect(row(moved).getByTestId("notification-status")).toHaveText("· now in Review · 3h");
     const stuckStatus = row(stuck).getByTestId("notification-status");
     await expect(stuckStatus).toHaveText("· still in Review · waiting 4d");
