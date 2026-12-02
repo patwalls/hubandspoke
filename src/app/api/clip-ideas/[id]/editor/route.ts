@@ -13,7 +13,7 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** Open the clip editor on a clip idea (creates its edit doc on first open). */
+/** Open the clip editor on a clip idea. Opening stores nothing: the edit doc is created by its first save. */
 export async function GET(_request: NextRequest, context: RouteContext) {
   const guard = await requireFeature("clipEditor");
   if (guard.response) return guard.response;
@@ -64,6 +64,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     clipIdeaId: id,
     expectedRevision: body.revision as number,
     doc: parsed.doc,
+    userId: brandGuard.session.user.id as string,
   });
   if (result.ok) return NextResponse.json({ revision: result.revision });
   if (result.reason === "not_found") {

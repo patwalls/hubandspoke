@@ -6,6 +6,7 @@ import {
   ClipIdeaAlreadyDecidedError,
   ClipIdeaNotFoundError,
   killClipIdea,
+  unkillClipIdea,
 } from "@/lib/services/promote-clip-idea";
 import { enqueueNotification } from "@/lib/services/notifications";
 
@@ -30,6 +31,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       decidedByUserId: actorUserId,
     });
     return NextResponse.json({ ok: true });
+  }
+
+  // Undo of a kill (Skip in the queue's moment preview).
+  if (action === "unkill") {
+    const restored = await unkillClipIdea({ clipIdeaId: id });
+    return NextResponse.json({ ok: true, restored });
   }
 
   if (action === "assign") {
@@ -77,7 +84,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   return NextResponse.json(
-    { error: "action must be 'kill' or 'assign'" },
+    { error: "action must be 'kill', 'unkill' or 'assign'" },
     { status: 400 },
   );
 }

@@ -272,6 +272,30 @@ describe("saveClipEdit", () => {
     ).toEqual({ ok: false, reason: "conflict", currentRevision: 2 });
   });
 
+  // watch-the-moment M4: opening the editor stores nothing, so the first
+  // save of an idea is the one that creates its edit row.
+  it("creates the edit on the first save (as revision 2), and only for an undecided idea", async () => {
+    const userId = await getTestUserId();
+    const { idea } = await seedIdea();
+    const doc = createDefaultDoc({ startSec: 100, endSec: 130, hook: "first save" });
+
+    expect(await saveClipEdit({ clipIdeaId: idea.id, expectedRevision: 1, doc, userId })).toEqual({ ok: true, revision: 2 });
+    const rows = await db.select().from(clipEdits).where(eq(clipEdits.clipIdeaId, idea.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ revision: 2, createdByUserId: userId });
+    expect(rows[0].doc).toEqual(doc);
+    // A second tab that also opened it unstored is a stale writer now.
+    expect(await saveClipEdit({ clipIdeaId: idea.id, expectedRevision: 1, doc, userId })).toEqual({
+      ok: false, reason: "conflict", currentRevision: 2,
+    });
+
+    const killed = await seedIdea({ status: "killed" });
+    expect(await saveClipEdit({ clipIdeaId: killed.idea.id, expectedRevision: 1, doc, userId })).toEqual({
+      ok: false, reason: "not_found",
+    });
+    expect(await db.select().from(clipEdits).where(eq(clipEdits.clipIdeaId, killed.idea.id))).toHaveLength(0);
+  });
+
   it("mirrors the hook onto an undecided idea only", async () => {
     const open = await seedIdea();
     await createTestClipEdit({ clipIdeaId: open.idea.id });

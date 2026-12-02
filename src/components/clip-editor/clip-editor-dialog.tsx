@@ -156,7 +156,7 @@ export function ClipEditorDialog({
       <DialogContent className="flex h-[94vh] w-[97vw] max-w-[97vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1560px,97vw)]">
         {session ? (
           <EditorRoot
-            key={session.edit.id}
+            key={session.edit.id ?? session.clipIdea.id}
             session={session}
             brand={brand}
             onDone={onDone}
@@ -361,12 +361,16 @@ function EditorWorkspace({
   // ── Saving ───────────────────────────────────────────────────────────────
   // One save in flight at a time; a save requested mid-flight runs after it.
   const saveChain = useRef<Promise<boolean>>(Promise.resolve(true));
-  const save = useCallback((): Promise<boolean> => {
+  // Opening an idea stores nothing (watch-the-moment M4): the edit row is
+  // written by the first save. Export needs it stored even when nothing was
+  // changed, so `ensureStored` sends the untouched default once.
+  const stored = useRef(session.edit.id != null);
+  const save = useCallback((ensureStored = false): Promise<boolean> => {
     if (viewOnly) return Promise.resolve(false);
     saveChain.current = saveChain.current.then(async () => {
       const { doc: current, savedDoc, revision, saveState: state } = storeApi.getState();
       if (state === "conflict") return false;
-      if (current === savedDoc) {
+      if (current === savedDoc && (stored.current || !ensureStored)) {
         // Nothing to send (e.g. an edit was undone before the autosave
         // fired) — but still settle the indicator.
         storeApi.getState().markSaved(current, revision);
@@ -388,6 +392,7 @@ function EditorWorkspace({
           return false;
         }
         const json = (await res.json()) as { revision: number };
+        stored.current = true;
         storeApi.getState().markSaved(current, json.revision);
         return true;
       } catch {
@@ -406,6 +411,17 @@ function EditorWorkspace({
 
   // Closing the dialog unmounts us — don't lose the last second of edits.
   useEffect(() => () => void save(), [save]);
+
+  // A peek: an idea opened with nothing stored, closed (or left by ‹ ›) with
+  // nothing changed. Nothing is written for it any more (watch-the-moment
+  // M4), so the mark is how docs/build/sql/moment-peeks.sql still counts them.
+  useEffect(
+    () => () => {
+      const { doc: current, savedDoc } = storeApi.getState();
+      if (!stored.current && !viewOnly && current === savedDoc) trackUsage("clip-editor:peek", brand);
+    },
+    [storeApi, brand, viewOnly],
+  );
 
   // ── Not losing work ─────────────────────────────────────────────────────
   // 1. While the server doesn't have the current doc, keep a copy in this
@@ -619,7 +635,7 @@ function EditorWorkspace({
     setBusy("export");
     let navigating = false;
     try {
-      if (!(await save())) {
+      if (!(await save(true))) {
         toast.error("Couldn't save your edits — export cancelled");
         return;
       }

@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-skip-from-the-moment",
+    shippedAt: "2026-12-02T02:26:56Z",
+    kind: "feature",
+    title: "Skip ideas and move through them from the preview",
+    body: "In the clip queue's ▶ preview, Skip drops an idea in one click (Undo brings it back) and plays the next one. Press ↓ or J for the next idea, ↑ or K for the one before, and Enter to open it in the editor.",
+    href: "/[brand]/queue",
+    screen: "queue:moment:skip",
+    audience: { usersOf: ["queue:moment:open", "/[brand]/queue", "/[brand]/queue/*", "modal:clip-editor"] },
+  },
+  {
     id: "2026-12-02-watch-the-moment",
     shippedAt: "2026-12-02T00:03:41Z",
     kind: "feature",
