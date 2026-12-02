@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { contentEvents, users } from "@/lib/db/schema";
+import { contentEvents, productionItems, users } from "@/lib/db/schema";
+import type { StatusMover } from "./status-holder";
 
 export interface StatusSince {
   /** When the post entered `status` (ISO). */
@@ -40,4 +41,36 @@ export async function getStatusSince(
     at: row.at.toISOString(),
     by: row.byName || row.byEmail?.split("@")[0] || null,
   };
+}
+
+/**
+ * Who moved this brand's posts OUT of `status` in the last 30 days, with
+ * counts — the post page's "· with <name>" (lib/production/status-holder
+ * decides whether one person is clear). Same shape as handoff's
+ * getBrandReviewers, for any hand-off status.
+ */
+export async function getStatusMovers(
+  brand: string | null | undefined,
+  status: string | null | undefined,
+): Promise<StatusMover[]> {
+  if (!brand || !status) return [];
+  const n = sql<number>`count(*)::int`;
+  const rows = await db
+    .select({ id: users.id, name: users.name, n })
+    .from(contentEvents)
+    .innerJoin(productionItems, eq(productionItems.id, contentEvents.contentItemId))
+    .innerJoin(users, eq(users.id, contentEvents.userId))
+    .where(
+      and(
+        eq(productionItems.brand, brand),
+        eq(contentEvents.eventType, "status_change"),
+        sql`${contentEvents.payload}->>'from' = ${status}`,
+        sql`${contentEvents.payload}->>'to' IS DISTINCT FROM ${status}`,
+        sql`${contentEvents.createdAt} > now() - interval '30 days'`,
+      ),
+    )
+    .groupBy(users.id, users.name)
+    .orderBy(desc(n))
+    .limit(5);
+  return rows.map((r) => ({ id: r.id, name: r.name, n: Number(r.n) }));
 }
