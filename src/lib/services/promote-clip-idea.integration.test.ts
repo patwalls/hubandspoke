@@ -11,12 +11,22 @@
  * round-trip to assert it directly.
  */
 import { describe, it, expect } from "vitest";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { clipIdeas, productionItems } from "@/lib/db/schema";
 import {
   getPromotedClipFormat,
+  killClipIdea,
   loadPromotedClipFormat,
   NoClippableFormatForBrandError,
+  unkillClipIdea,
 } from "./promote-clip-idea";
-import { createTestFormat } from "@/test/factories";
+import {
+  createTestClipIdea,
+  createTestFormat,
+  createTestProductionItem,
+  getTestUserId,
+} from "@/test/factories";
 
 describe("getPromotedClipFormat", () => {
   it("returns the format name when exactly one format on the brand is flagged", async () => {
@@ -101,5 +111,41 @@ describe("loadPromotedClipFormat", () => {
     await expect(
       loadPromotedClipFormat({ brand, targetFormatName: "anything" }),
     ).rejects.toBeInstanceOf(NoClippableFormatForBrandError);
+  });
+});
+
+// Skip in the queue's moment preview kills with no reason; its toast's Undo
+// must put the idea back exactly where it was (watch-the-moment M2).
+describe("unkillClipIdea", () => {
+  async function seed() {
+    const pillar = await createTestProductionItem({ postType: "youtube_long" });
+    const idea = await createTestClipIdea({ sourceProductionItemId: pillar.id });
+    const item = await createTestProductionItem({ status: "Idea", sourceClipIdeaId: idea.id, postType: "tiktok" });
+    return { idea, item };
+  }
+  const ideaRow = async (id: string) => (await db.select().from(clipIdeas).where(eq(clipIdeas.id, id)))[0];
+  const itemStatus = async (id: string) =>
+    (await db.select({ status: productionItems.status }).from(productionItems).where(eq(productionItems.id, id)))[0].status;
+
+  it("brings a skipped idea and its queue row back", async () => {
+    const { idea, item } = await seed();
+    await killClipIdea({ clipIdeaId: idea.id, killReason: null, decidedByUserId: await getTestUserId() });
+    expect((await ideaRow(idea.id)).status).toBe("killed");
+    expect(await itemStatus(item.id)).toBe("Killed");
+
+    expect(await unkillClipIdea({ clipIdeaId: idea.id })).toBe(true);
+    expect(await ideaRow(idea.id)).toMatchObject({ status: "suggested", killReason: null, decidedAt: null, decidedByUserId: null });
+    expect(await itemStatus(item.id)).toBe("Idea");
+    // A second Undo is a no-op.
+    expect(await unkillClipIdea({ clipIdeaId: idea.id })).toBe(false);
+  });
+
+  it("never touches an idea that wasn't killed", async () => {
+    const { idea, item } = await seed();
+    await db.update(clipIdeas).set({ status: "assigned" }).where(eq(clipIdeas.id, idea.id));
+    await db.update(productionItems).set({ status: "Assigned" }).where(eq(productionItems.id, item.id));
+    expect(await unkillClipIdea({ clipIdeaId: idea.id })).toBe(false);
+    expect((await ideaRow(idea.id)).status).toBe("assigned");
+    expect(await itemStatus(item.id)).toBe("Assigned");
   });
 });

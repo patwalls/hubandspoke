@@ -102,8 +102,24 @@ export function IdeaQueueTable({
     }
   };
 
+  // Rows skipped from the moment preview (watch-the-moment M2) leave the
+  // table at once, without a refetch: a refetch swaps the table for a loading
+  // panel, which would close the next idea's preview. Undo brings them back.
+  const [skippedIds, setSkippedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const setSkipped = (id: string, skipped: boolean) =>
+    setSkippedIds((prev) => {
+      const next = new Set(prev);
+      if (skipped) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const shownItems = useMemo(
+    () => (skippedIds.size === 0 ? items : items.filter((i) => !skippedIds.has(i.id))),
+    [items, skippedIds],
+  );
+
   const sortedItems = useMemo(() => {
-    if (!sortKey) return items;
+    if (!sortKey) return shownItems;
     const dir = sortDir === "asc" ? 1 : -1;
     const keyFn = (item: ProductionItem): string | number | null => {
       switch (sortKey) {
@@ -134,7 +150,7 @@ export function IdeaQueueTable({
       }
       return String(av).localeCompare(String(bv)) * dir;
     };
-    return [...items].sort((a, b) => {
+    return [...shownItems].sort((a, b) => {
       const p = primary(a, b);
       if (p !== 0 || sortKey !== "pillarDate") return p;
       // Within one video (the default sort), keep its clips together and put
@@ -146,7 +162,7 @@ export function IdeaQueueTable({
       if (!a.sourceClipIdeaId || !b.sourceClipIdeaId) return 0;
       return oddsScore(b.clipOdds) - oddsScore(a.clipOdds);
     });
-  }, [items, sortKey, sortDir]);
+  }, [shownItems, sortKey, sortDir]);
 
   // First-paint cap: the All tab holds ~400 rows; painting them all blew
   // the 1s content-visible budget. Sort/filter operate on the full set.
@@ -173,6 +189,13 @@ export function IdeaQueueTable({
   const goToIdea = (ideaId: string) => {
     if (!visibleQueueRows.some((i) => i.sourceClipIdeaId === ideaId)) setShowAllRows(true);
     setNavOpenId(ideaId);
+  };
+  // The one clip idea whose "watch the moment" preview is open. Lives here,
+  // not in the row, so ↓/↑ in the preview can hand over to the next row.
+  const [momentId, setMomentId] = useState<string | null>(null);
+  const goToMoment = (ideaId: string) => {
+    if (!visibleQueueRows.some((i) => i.sourceClipIdeaId === ideaId)) setShowAllRows(true);
+    setMomentId(ideaId);
   };
 
   // Prune selection to ids that are still in the visible list — keeps selection
@@ -425,6 +448,15 @@ export function IdeaQueueTable({
                   navOpen={!!navOpenId && navOpenId === item.sourceClipIdeaId}
                   onGoToIdea={goToIdea}
                   onNavClosed={() => setNavOpenId(null)}
+                  momentOpen={!!momentId && momentId === item.sourceClipIdeaId}
+                  // A row closing only clears it if it is still the open one: the row
+                  // just handed over to (↓/↑, Skip) must not be closed by the old one.
+                  onMomentOpenChange={(o) => {
+                    const id = item.sourceClipIdeaId ?? null;
+                    setMomentId((cur) => (o ? id : cur === id ? null : cur));
+                  }}
+                  onGoToMoment={goToMoment}
+                  onMomentSkipped={(skipped) => setSkipped(item.id, skipped)}
                   pillarWin={item.pillarContentItemId ? (pillarWins[item.pillarContentItemId] ?? null) : null}
                   formatId={
                     item.format
@@ -597,6 +629,10 @@ function IdeaQueueRow({
   navOpen,
   onGoToIdea,
   onNavClosed,
+  momentOpen,
+  onMomentOpenChange,
+  onGoToMoment,
+  onMomentSkipped,
   pillarWin,
 }: {
   item: ProductionItem;
@@ -611,6 +647,10 @@ function IdeaQueueRow({
   navOpen: boolean;
   onGoToIdea: (ideaId: string) => void;
   onNavClosed: () => void;
+  momentOpen: boolean;
+  onMomentOpenChange: (open: boolean) => void;
+  onGoToMoment: (ideaId: string) => void;
+  onMomentSkipped: (skipped: boolean) => void;
   pillarWin: PillarWin | null;
 }) {
   const [clicked, setClicked] = useState(false);
@@ -703,7 +743,13 @@ function IdeaQueueRow({
               clipIdeaId={item.sourceClipIdeaId}
               hook={item.title || "(Untitled)"}
               brand={brand}
+              itemBrand={item.brand}
+              open={momentOpen}
+              onOpenChange={onMomentOpenChange}
+              nav={nav}
+              onGo={onGoToMoment}
               onOpenEditor={() => setOpen(true)}
+              onSkipped={onMomentSkipped}
             />
           )}
           {/* Renders nothing without the `clipEditor` feature flag. */}

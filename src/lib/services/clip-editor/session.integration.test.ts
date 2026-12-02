@@ -4,6 +4,9 @@
  * section is killed.
  */
 import { describe, it, expect, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { clipEdits } from "@/lib/db/schema";
 import {
   createTestClipIdea,
   createTestClipSection,
@@ -20,6 +23,7 @@ vi.mock("@/lib/s3", async (orig) => ({
 }));
 
 const { loadClipEditorSession } = await import("./session");
+const { saveClipEdit } = await import("./save");
 
 const MOMENT: SupportingMoment = {
   quote: "we were doing ten grand a month by then",
@@ -75,5 +79,30 @@ describe("loadClipEditorSession · supportingMoments", () => {
     expect((await loadClipEditorSession({ clipIdeaId: killed.id, userId })).stitchPending).toBe(false);
     const answered = await seed({ moments: [] });
     expect((await loadClipEditorSession({ clipIdeaId: answered.id, userId })).stitchPending).toBe(false);
+  });
+});
+
+// watch-the-moment M4: ~80 editor opens a month were peeks at ideas nobody
+// went on to cut, and each one left an untouched draft row behind.
+describe("loadClipEditorSession · opening stores nothing", () => {
+  it("builds the default edit without writing it; the first save stores it and the next open reads it", async () => {
+    const userId = await getTestUserId();
+    const idea = await seed({});
+
+    const first = await loadClipEditorSession({ clipIdeaId: idea.id, userId });
+    expect(first.edit.id).toBeNull();
+    expect(first.edit.revision).toBe(1);
+    expect(await db.select().from(clipEdits).where(eq(clipEdits.clipIdeaId, idea.id))).toHaveLength(0);
+    // A second peek still leaves nothing.
+    await loadClipEditorSession({ clipIdeaId: idea.id, userId });
+    expect(await db.select().from(clipEdits).where(eq(clipEdits.clipIdeaId, idea.id))).toHaveLength(0);
+
+    const saved = await saveClipEdit({ clipIdeaId: idea.id, expectedRevision: first.edit.revision, doc: first.edit.doc, userId });
+    expect(saved).toEqual({ ok: true, revision: 2 });
+
+    const again = await loadClipEditorSession({ clipIdeaId: idea.id, userId });
+    expect(again.edit.id).not.toBeNull();
+    expect(again.edit.revision).toBe(2);
+    expect(again.edit.doc).toEqual(first.edit.doc);
   });
 });

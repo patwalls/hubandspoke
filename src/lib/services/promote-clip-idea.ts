@@ -87,6 +87,29 @@ export async function killClipIdea(args: {
     .where(eq(productionItems.sourceClipIdeaId, args.clipIdeaId));
 }
 
+/**
+ * Undo a kill (the queue's "Skip" from the moment preview offers it in its
+ * toast). Only a killed idea comes back: it returns to `suggested` and its
+ * queue-side item from Killed to Idea, as if the kill never happened. Returns
+ * false when there was nothing to restore (already restored, or the idea was
+ * never killed), so a double-click of Undo is harmless.
+ */
+export async function unkillClipIdea(args: { clipIdeaId: string }): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const restored = await tx
+      .update(clipIdeas)
+      .set({ status: "suggested", killReason: null, decidedAt: null, decidedByUserId: null })
+      .where(and(eq(clipIdeas.id, args.clipIdeaId), eq(clipIdeas.status, "killed")))
+      .returning({ id: clipIdeas.id });
+    if (restored.length === 0) return false;
+    await tx
+      .update(productionItems)
+      .set({ status: "Idea", updatedAt: new Date() })
+      .where(and(eq(productionItems.sourceClipIdeaId, args.clipIdeaId), eq(productionItems.status, "Killed")));
+    return true;
+  });
+}
+
 export type AssignClipIdeaResult = {
   sourceProductionItemId: string;
   sourceTitle: string | null;

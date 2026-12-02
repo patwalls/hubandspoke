@@ -1,9 +1,10 @@
 /**
  * Editor session — everything the clip editor needs to open on one clip
- * idea, in one round trip: the idea, its (lazily created) edit document, a
+ * idea, in one round trip: the idea, its edit document (built, not stored, until the first save), a
  * playable source URL, and the transcript words around the clip.
  */
 import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { UNSTORED_REVISION } from "./save";
 import { db } from "@/lib/db";
 import {
   clipEdits,
@@ -81,7 +82,12 @@ export interface ClipEditorSession {
    *  (hook-v1–v3). Null for newer ideas, other kinds of idea, or a format
    *  whose editors rarely cut the opening. */
   runUpHabit?: { headSec: number; headCut: number; clips: number } | null;
-  edit: { id: string; revision: number; doc: ClipEditDoc };
+  /**
+   * `id` is null until the first save stores the edit: opening an idea to
+   * look at it leaves nothing behind (watch-the-moment M4). Its revision is
+   * then 1, the untouched default; the first PUT stores it as revision 2.
+   */
+  edit: { id: string | null; revision: number; doc: ClipEditDoc };
   /** A browser URL per image layer id in the doc (logos). Layers added in
    *  the session bring their own URL from the logo picker. */
   imageUrls: Record<string, string>;
@@ -190,8 +196,9 @@ export async function loadClipEditorSession(args: {
 
   // An idea that was killed or promoted through Descript has no business
   // getting an edit doc; only ideas this editor exported stay openable
-  // (for re-export). Checked BEFORE the lazy create below.
-  if (row.status !== "suggested" && !(await selectEdit(row.id))) {
+  // (for re-export).
+  const stored = await selectEdit(row.id);
+  if (row.status !== "suggested" && !stored) {
     throw new ClipEditorUnsupportedSourceError("already_decided");
   }
 
@@ -200,38 +207,39 @@ export async function loadClipEditorSession(args: {
   // well under 1 MB before gzip.)
   const { words, synthetic } = resolveTranscriptWords(transcript);
 
+  // A new edit is built here but NOT stored: the row is written by the first
+  // save (save.ts). Peeking at an idea used to leave an untouched draft row
+  // behind on every open (~80 a month), which read as abandoned work.
   let carriedFixes: string[] = [];
-  let createdHere = false;
-  const edit = await loadOrCreateEdit({
-    clipIdeaId: row.id,
-    userId: args.userId,
-    makeDefault: async () => {
-      const format = await loadTargetFormat(brand, row.targetFormat);
-      const doc = createDefaultDoc({
-        startSec,
-        endSec,
-        // A format whose editors retitle starts with the idea's short
-        // on-screen title (hooks-learn M3).
-        hook: startingHookText(row),
-        aspectRatio: format ? resolveClipAspectRatio(format) : "9:16",
-        introRanges: row.hookSegments ?? [],
-      });
-      // The format's saved look (fonts, caption style, video inset) is the
-      // starting point for every new edit of that format.
-      const look = format?.clipTemplate ? clipLookSchema.safeParse(format.clipTemplate) : null;
-      const styled = look?.success ? applyLook(doc, look.data) : doc;
-      // Names a teammate already fixed in another clip of this video start
-      // fixed here too.
-      const carried = carrySiblingFixes(
-        styled,
-        words,
-        await loadSiblingDocs(row.sourceProductionItemId, row.id),
-      );
-      carriedFixes = carried.carried;
-      createdHere = true;
-      return carried.doc;
-    },
-  });
+  const createdHere = !stored;
+  let edit: ClipEditorSession["edit"];
+  if (stored) {
+    edit = stored;
+  } else {
+    const format = await loadTargetFormat(brand, row.targetFormat);
+    const doc = createDefaultDoc({
+      startSec,
+      endSec,
+      // A format whose editors retitle starts with the idea's short
+      // on-screen title (hooks-learn M3).
+      hook: startingHookText(row),
+      aspectRatio: format ? resolveClipAspectRatio(format) : "9:16",
+      introRanges: row.hookSegments ?? [],
+    });
+    // The format's saved look (fonts, caption style, video inset) is the
+    // starting point for every new edit of that format.
+    const look = format?.clipTemplate ? clipLookSchema.safeParse(format.clipTemplate) : null;
+    const styled = look?.success ? applyLook(doc, look.data) : doc;
+    // Names a teammate already fixed in another clip of this video start
+    // fixed here too.
+    const carried = carrySiblingFixes(
+      styled,
+      words,
+      await loadSiblingDocs(row.sourceProductionItemId, row.id),
+    );
+    carriedFixes = carried.carried;
+    edit = { id: null, revision: UNSTORED_REVISION, doc: carried.doc };
+  }
 
   // An edit someone already worked on is never changed behind their back —
   // fixes made elsewhere since are offered instead (fix-names-once M2). Any
@@ -261,12 +269,14 @@ export async function loadClipEditorSession(args: {
     bucket: row.mediaS3Bucket ?? undefined,
   });
 
-  const [render] = await db
-    .select()
-    .from(clipRenders)
-    .where(eq(clipRenders.clipEditId, edit.id))
-    .orderBy(desc(clipRenders.createdAt))
-    .limit(1);
+  const [render] = edit.id
+    ? await db
+        .select()
+        .from(clipRenders)
+        .where(eq(clipRenders.clipEditId, edit.id))
+        .orderBy(desc(clipRenders.createdAt))
+        .limit(1)
+    : [];
 
   return {
     clipIdea: {
@@ -395,28 +405,6 @@ export async function loadSiblingDocs(
     const parsed = parseDoc(r.doc);
     return parsed.ok ? [parsed.doc] : [];
   });
-}
-
-async function loadOrCreateEdit(args: {
-  clipIdeaId: string;
-  userId: string;
-  makeDefault: () => Promise<ClipEditDoc>;
-}): Promise<{ id: string; revision: number; doc: ClipEditDoc }> {
-  const existing = await selectEdit(args.clipIdeaId);
-  if (existing) return existing;
-  // ON CONFLICT DO NOTHING: two tabs opening the same idea at once must not
-  // race into a unique-violation 500 — the loser just reads the winner's row.
-  await db
-    .insert(clipEdits)
-    .values({
-      clipIdeaId: args.clipIdeaId,
-      doc: await args.makeDefault(),
-      createdByUserId: args.userId,
-    })
-    .onConflictDoNothing({ target: clipEdits.clipIdeaId });
-  const created = await selectEdit(args.clipIdeaId);
-  if (!created) throw new Error("Failed to create clip edit");
-  return created;
 }
 
 async function selectEdit(
