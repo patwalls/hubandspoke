@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-watch-the-moment",
+    shippedAt: "2026-12-02T00:03:41Z",
+    kind: "feature",
+    title: "Watch a clip idea before you open it",
+    body: "In the clip queue, press the small ▶ next to an idea's title to play just that moment of the video, with its words. If it's worth cutting, Open in editor takes you straight there.",
+    href: "/[brand]/queue",
+    screen: "queue:moment:open",
+    audience: { usersOf: ["/[brand]/queue", "/[brand]/queue/*", "modal:clip-editor"] },
+  },
+  {
     id: "2026-12-01-cut-more-from-winning-videos",
     shippedAt: "2026-12-01T20:34:00Z",
     kind: "feature",

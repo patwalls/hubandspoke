@@ -19,6 +19,7 @@ import { oddsChip, oddsScore, oddsTone, oddsWhy } from "@/lib/clip-odds";
 import { useEditableBrands } from "@/components/brand-access";
 import { pillarWinLabel, type PillarWin } from "@/lib/pillar-wins/rule";
 import { trackUsage } from "@/lib/usage/track";
+import { MomentPreview } from "./moment-preview";
 
 const VIEW_ONLY_TITLE = "View only — you don't have edit access to this brand";
 
@@ -697,6 +698,14 @@ function IdeaQueueRow({
           >
             {item.title || "(Untitled)"}
           </button>
+          {isClip && item.sourceClipIdeaId && (
+            <MomentPreview
+              clipIdeaId={item.sourceClipIdeaId}
+              hook={item.title || "(Untitled)"}
+              brand={brand}
+              onOpenEditor={() => setOpen(true)}
+            />
+          )}
           {/* Renders nothing without the `clipEditor` feature flag. */}
           <ClipDraftBadge clipIdeaId={item.sourceClipIdeaId} />
           {/* A drafted newsletter edition (flag `newsletterDrafter`). */}
