@@ -335,6 +335,9 @@ export function CrossPostTriagePanel({
   const [usualEditors, setUsualEditors] = useState<{
     brand: string;
     editors: Record<string, { userId: string; name: string | null }>;
+    /** Targets whose last cross-posts all went to an editor first: ticking
+     *  one turns "Needs an edit" on (cross-post-to-editor M2). */
+    needsEdit: string[];
   } | null>(null);
   useEffect(() => {
     if (!flags?.crossPostUsualEditor || !usualBrand || !canEdit) return;
@@ -342,8 +345,9 @@ export function CrossPostTriagePanel({
     let cancelled = false;
     void fetch(`/api/cross-post-queue/usual-editors?brand=${encodeURIComponent(usualBrand)}`)
       .then((r) => (r.ok ? r.json() : { editors: {} }))
-      .then((j: { editors?: Record<string, { userId: string; name: string | null }> }) => {
-        if (!cancelled) setUsualEditors({ brand: usualBrand, editors: j.editors ?? {} });
+      .then((j: { editors?: Record<string, { userId: string; name: string | null }>; needsEdit?: string[] }) => {
+        if (!cancelled)
+          setUsualEditors({ brand: usualBrand, editors: j.editors ?? {}, needsEdit: j.needsEdit ?? [] });
       })
       .catch(() => {});
     return () => {
@@ -355,6 +359,16 @@ export function CrossPostTriagePanel({
     const u = usualEditors?.brand === usualBrand ? usualEditors.editors[key] : undefined;
     return u && u.userId !== assigneeUserId ? u : null;
   };
+  const learnedNeedsEdit = useMemo(
+    () => new Set(usualEditors?.brand === usualBrand ? usualEditors.needsEdit : []),
+    [usualEditors, usualBrand],
+  );
+  /** Newly ticked targets that always go to an editor first start "Needs an edit". */
+  function applyLearnedNeedsEdit(keys: string[]) {
+    const learned = keys.filter((k) => learnedNeedsEdit.has(k));
+    if (learned.length === 0) return;
+    setNeedsEditKeys((prev) => new Set([...prev, ...learned]));
+  }
 
   const targets: TargetPair[] = useMemo(() => {
     const existingByPair = new Map(
@@ -448,6 +462,7 @@ export function CrossPostTriagePanel({
       return next;
     });
     if (!checked) toggleNeedsEdit(key, false);
+    else applyLearnedNeedsEdit([key]);
   }
 
   function toggleNeedsEdit(key: string, on: boolean) {
@@ -479,6 +494,7 @@ export function CrossPostTriagePanel({
       for (const k of selectableKeys) next.add(k);
       return next;
     });
+    applyLearnedNeedsEdit(selectableKeys.filter((k) => !selected.has(k)));
   }
 
   /** Inner per-target submitter shared by the primary "Cross-post N
@@ -717,6 +733,12 @@ export function CrossPostTriagePanel({
     const keys = Array.from(selected);
     const editCount = keys.filter((k) => needsEditKeys.has(k)).length;
     if (editCount > 0) trackUsage("cross-post:needs-edit", candidate.brand || brand);
+    // Learned default kept vs turned off — is the habit right?
+    const learnedKeys = keys.filter((k) => learnedNeedsEdit.has(k));
+    if (learnedKeys.some((k) => needsEditKeys.has(k)))
+      trackUsage("cross-post:needs-edit:learned-kept", candidate.brand || brand);
+    if (learnedKeys.some((k) => !needsEditKeys.has(k)))
+      trackUsage("cross-post:needs-edit:learned-off", candidate.brand || brand);
     if (onSubmitStarted && dismissAfterSubmit && keys.length > 0) {
       void submitInBackground(keys);
       return;
@@ -886,6 +908,7 @@ export function CrossPostTriagePanel({
     usualKeys.length > 0 && usualKeys.every((k) => selected.has(k));
   function selectUsual() {
     setSelected((prev) => new Set([...prev, ...usualKeys]));
+    applyLearnedNeedsEdit(usualKeys.filter((k) => !selected.has(k)));
     trackUsage("cross-post:select-usual", candidate.brand || brand);
   }
   const allVisibleSelected =
@@ -1102,7 +1125,7 @@ export function CrossPostTriagePanel({
                         }}
                         title={
                           needsEditKeys.has(key)
-                            ? "This one goes to its editor as Assigned (they get a notification). Click to send it straight to Ready To Publish instead."
+                            ? `${learnedNeedsEdit.has(key) ? "The last cross-posts here all went to an editor first, so this one does too. " : ""}This one goes to its editor as Assigned (they get a notification). Click to send it straight to Ready To Publish instead.`
                             : "Needs an edit first? Click to create this one as Assigned to its editor instead of Ready To Publish."
                         }
                         className={cn(
