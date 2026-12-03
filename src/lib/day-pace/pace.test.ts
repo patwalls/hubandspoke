@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dayPace, localMidnight, clampTzOffset, windowStart, SAME_DAYS } from "./pace";
+import { dayPace, dayPaceByPlatform, localMidnight, clampTzOffset, windowStart, SAME_DAYS } from "./pace";
 
 const H = 60 * 60 * 1000;
 const D = 24 * H;
@@ -53,6 +53,44 @@ describe("dayPace", () => {
 
   it("reaches back exactly the weeks it compares", () => {
     expect(localMidnight(now, 0) - windowStart(now, 0)).toBe(SAME_DAYS * 7 * D);
+  });
+});
+
+describe("dayPaceByPlatform", () => {
+  const now = at("2026-12-03T14:00:00Z"); // a Thursday
+  const thu = (day: string, h: number, postType: string | null) => ({
+    t: at(`${day}T00:00:00Z`) + h * H,
+    postType,
+  });
+
+  it("splits today and the usual by post type, behind-or-busiest first, quiet types left out", () => {
+    const rows = [
+      // today: 1 reel, 2 shorts
+      thu("2026-12-03", 1, "instagram_reel"),
+      thu("2026-12-03", 2, "youtube_shorts"), thu("2026-12-03", 3, "youtube_shorts"),
+      // usual Thursday by 14:00: 3 reels each week, 1 TikTok in two of four weeks
+      ...["2026-11-26", "2026-11-19", "2026-11-12", "2026-11-05"].flatMap((d) =>
+        [4, 5, 6].map((h) => thu(d, h, "instagram_reel")),
+      ),
+      thu("2026-11-26", 7, "tiktok"), thu("2026-11-19", 7, "tiktok"),
+      // a LinkedIn post only on Thursday afternoons → never "by now", left out
+      thu("2026-11-26", 18, "linkedin"),
+    ];
+    const p = dayPaceByPlatform(rows, now, 0);
+    expect(p.today).toBe(3);
+    expect(p.platforms).toEqual([
+      { postType: "youtube_shorts", today: 2, usualByNow: 0 },
+      { postType: "instagram_reel", today: 1, usualByNow: 3 },
+      { postType: "tiktok", today: 0, usualByNow: 1 }, // median of 1,1,0,0
+    ]);
+  });
+
+  it("keeps the total the same as the unsplit pace", () => {
+    const rows = [thu("2026-12-03", 1, null), thu("2026-11-26", 1, "x"), thu("2026-11-19", 1, "x")];
+    const split = dayPaceByPlatform(rows, now, 0);
+    const plain = dayPace(rows.map((r) => r.t), now, 0);
+    expect({ ...split, platforms: undefined }).toEqual({ ...plain, platforms: undefined });
+    expect(split.platforms?.map((p) => p.postType)).toEqual(["other", "x"]);
   });
 });
 
