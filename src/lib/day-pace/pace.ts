@@ -27,6 +27,19 @@ export interface DayPace {
   usualByNow: number;
   /** Each past same weekday's count by this time, newest first (tooltip). */
   pastDays: number[];
+  /**
+   * Per post type (day-so-far M2: the hover answers "which platform is
+   * behind"). Only types posted today or on a usual day by now; most today
+   * first. Each `usualByNow` is that type's own median, so they need not add
+   * up to the total's.
+   */
+  platforms?: PlatformPace[];
+}
+
+export interface PlatformPace {
+  postType: string;
+  today: number;
+  usualByNow: number;
 }
 
 /** A tz offset we trust: whole minutes within ±14 h, else UTC. */
@@ -65,4 +78,32 @@ export function dayPace(times: number[], now: number, tzOffsetMinutes: number): 
     pastDays.push(countIn(start, start + sinceMidnight));
   }
   return { today: countIn(midnight, now), usualByNow: median(pastDays), pastDays };
+}
+
+/** A publish time and what kind of post it was (`production_items.post_type`). */
+export interface TypedTime {
+  t: number;
+  postType: string | null;
+}
+
+/** dayPace for the whole brand plus the same split by post type. */
+export function dayPaceByPlatform(rows: TypedTime[], now: number, tzOffsetMinutes: number): DayPace {
+  const total = dayPace(rows.map((r) => r.t), now, tzOffsetMinutes);
+  const byType = new Map<string, number[]>();
+  for (const r of rows) {
+    const key = r.postType ?? "other";
+    const list = byType.get(key) ?? [];
+    list.push(r.t);
+    byType.set(key, list);
+  }
+  const platforms: PlatformPace[] = [];
+  for (const [postType, times] of byType) {
+    const p = dayPace(times, now, tzOffsetMinutes);
+    if (p.today === 0 && p.usualByNow === 0) continue;
+    platforms.push({ postType, today: p.today, usualByNow: p.usualByNow });
+  }
+  platforms.sort(
+    (a, b) => b.today - a.today || b.usualByNow - a.usualByNow || a.postType.localeCompare(b.postType),
+  );
+  return { ...total, platforms };
 }
