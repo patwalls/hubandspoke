@@ -20,7 +20,7 @@ import { getPresignedGetUrl } from "@/lib/s3";
 import { applyLook, clipLookSchema, createDefaultDoc, parseDoc, type ClipEditDoc } from "@/lib/clip-editor/doc";
 import { resolveTranscriptWords, type EditorWord } from "@/lib/clip-editor/words";
 import { MIN_TRIM_SEC, MIN_TRIM_SHARE } from "@/lib/clip-editor/trim-habits";
-import { startingHookText } from "@/lib/clip-editor/hook-rewrites";
+import { startInTitleSlot, startingHookText } from "@/lib/clip-editor/hook-rewrites";
 import { loadTrimHabits } from "./trim-habits";
 import { brandSpellingDocs, carrySiblingFixes } from "@/lib/clip-editor/carry-fixes";
 import { loadBrandSpellings } from "./brand-spellings";
@@ -229,7 +229,9 @@ export async function loadClipEditorSession(args: {
     // The format's saved look (fonts, caption style, video inset) is the
     // starting point for every new edit of that format.
     const look = format?.clipTemplate ? clipLookSchema.safeParse(format.clipTemplate) : null;
-    const styled = look?.success ? applyLook(doc, look.data) : doc;
+    // A look with its own title slot gets the short title there, hook
+    // hidden — where this format's editors put it by hand (hooks-learn M4).
+    const styled = look?.success ? startInTitleSlot(applyLook(doc, look.data), row.onScreenTitle) : doc;
     // Names a teammate already fixed in another clip of this video start
     // fixed here too.
     const carried = carrySiblingFixes(

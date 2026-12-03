@@ -14,6 +14,7 @@
  * end punctuation is not a rewrite.
  */
 import type { ClipEditDoc, TextLayer } from "./doc";
+import { fitTextSizePct } from "./layout";
 
 export interface HookRewrite {
   ai: string;
@@ -148,6 +149,43 @@ export function startsWithTitle(rows: Array<{ aiHook: string | null; doc: ClipEd
 export function startingHookText(idea: { hook: string; onScreenTitle?: string | null }): string {
   const title = idea.onScreenTitle?.replace(/\s+/g, " ").trim();
   return title ? title : idea.hook;
+}
+
+/**
+ * Put a retitling format's short title where its editors put titles
+ * (hooks-learn M4). A format's look can carry its own title slot — one
+ * visible whole-clip text layer beside the hook. Editors on such a format
+ * hid the hook AND that slot on every clip, then rebuilt the slot by hand
+ * (same font, size, box, position) with their title, on the main section.
+ * So: the title goes in the slot (refitted, on the body when the clip opens
+ * with an intro) and the hook layer starts hidden. No title, no slot or
+ * more than one candidate (a look with a fixed CTA and a title can't be
+ * told apart) → the doc is unchanged.
+ */
+export function startInTitleSlot(doc: ClipEditDoc, title: string | null | undefined): ClipEditDoc {
+  const text = title?.replace(/\s+/g, " ").trim();
+  if (!text) return doc;
+  const slots = doc.layers.filter(
+    (l): l is TextLayer => l.type === "text" && l.role === "generic" && l.visible && l.sectionId === null,
+  );
+  if (slots.length !== 1) return doc;
+  const slot = slots[0];
+  const hasIntro = doc.sections.some((s) => s.role === "intro");
+  const body = doc.sections.find((s) => s.role === "body");
+  const sizePct = Math.min(
+    slot.style.sizePct,
+    fitTextSizePct({ text, style: slot.style, canvas: doc.canvas, widthPct: slot.widthPct, maxHeightPct: 24 }),
+  );
+  return {
+    ...doc,
+    layers: doc.layers.map((l) => {
+      if (l === slot) {
+        return { ...slot, text, sectionId: hasIntro && body ? body.id : null, style: { ...slot.style, sizePct } };
+      }
+      if (l.type === "text" && l.role === "hook") return { ...l, visible: false };
+      return l;
+    }),
+  };
 }
 
 /** Null when there are too few clips or editors kept every AI hook. */
