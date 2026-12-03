@@ -168,6 +168,9 @@ export const FONT_IDS = [
   "inter-bold",
   "inter-semibold",
   "inter-regular",
+  "lexend-deca-regular",
+  "lexend-deca-medium",
+  "lexend-deca-bold",
 ] as const;
 export type FontId = (typeof FONT_IDS)[number];
 

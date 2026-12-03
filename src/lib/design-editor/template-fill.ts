@@ -29,6 +29,12 @@ const STAT_CARD_FIELD_HINTS: Record<StatCardField, { hint: string; maxChars: num
 };
 export const statCardSlotKey = (elementId: string, field: StatCardField) => `${elementId}:${field}`;
 
+/** Page-number tokens for static text ("{{page}} / {{pages}}"): filled in
+ *  AFTER optional pages are dropped, so a 6-slide post reads "1 / 6" even
+ *  though its template has 10. Structural placeholders, not content. */
+export const PAGE_TOKEN = "{{page}}";
+export const PAGES_TOKEN = "{{pages}}";
+
 export const HIGHLIGHT_COLORS = { red: "#FF3B3B", green: "#22E07A", yellow: "#FFE14D" } as const;
 export type HighlightColor = keyof typeof HIGHLIGHT_COLORS;
 
@@ -160,7 +166,39 @@ export function fillTemplate(template: DesignDoc, fill: DesignFill, ctx: DesignC
     if (dropPage || (aiText > 0 && aiTextFilled === 0)) continue;
     pages.push(reflowStacks({ ...page, id: newElementId("page"), elements }, template.canvas));
   }
-  return { ...template, pages: pages.length > 0 ? pages : [{ id: newElementId("page"), background: "#0B0B0B", elements: [] }] };
+  return { ...template, pages: pages.length > 0 ? numberPages(pages) : [{ id: newElementId("page"), background: "#0B0B0B", elements: [] }] };
+}
+
+/** Substitute PAGE_TOKEN / PAGES_TOKEN in every text element, by the
+ *  page's position among the pages that survived the fill. */
+export function numberPages(pages: DesignPage[]): DesignPage[] {
+  const total = String(pages.length);
+  return pages.map((page, i) => {
+    const n = String(i + 1);
+    let changed = false;
+    const elements = page.elements.map((el) => {
+      if (el.type !== "text" || !el.spans.some((s) => s.text.includes(PAGE_TOKEN) || s.text.includes(PAGES_TOKEN))) return el;
+      changed = true;
+      return { ...el, spans: el.spans.map((s) => ({ ...s, text: s.text.split(PAGE_TOKEN).join(n).split(PAGES_TOKEN).join(total) })) };
+    });
+    return changed ? { ...page, elements } : page;
+  });
+}
+
+/**
+ * The accent full stop: a template whose sample ends in a lone coloured "."
+ * span (HubSpot's orange period after a headline) keeps it when the AI
+ * rewrites the text — the model returns plain text, so without this the
+ * period would come back the body colour. Only when the new text also ends
+ * in "." (a question keeps its "?").
+ */
+export function keepAccentPeriod(template: DesignSpan[], spans: DesignSpan[]): DesignSpan[] {
+  const accent = template[template.length - 1];
+  if (template.length < 2 || !accent?.color || accent.text.trim() !== ".") return spans;
+  const last = spans[spans.length - 1];
+  if (!last || !last.text.trimEnd().endsWith(".") || (last.color && last.text.trim() === ".")) return spans;
+  const body = last.text.trimEnd().slice(0, -1);
+  return [...spans.slice(0, -1), ...(body ? [{ ...last, text: body }] : []), { text: ".", color: accent.color }];
 }
 
 function prefixFor(el: DesignElement): string {
@@ -195,7 +233,7 @@ function fillElement(el: DesignElement, byKey: Map<string, DesignFillValue>, ctx
         // it follows later keyword swaps like the built-in CTA does.
         const pattern = isAiKeywordCta(el) ? aiCtaPattern(text, ctx.dmKeyword ?? null) : null;
         if (pattern) return substituteDmKeyword({ ...el, slot: { kind: "dmKeyword", hint: pattern } }, ctx.dmKeyword ?? null);
-        return { ...el, spans: applyHighlights(text, value?.highlights ?? []) };
+        return { ...el, spans: keepAccentPeriod(el.spans, applyHighlights(text, value?.highlights ?? [])) };
       }
       if (el.type === "video") {
         if (!ctx.source || value?.startSec === undefined || value?.endSec === undefined || value.endSec <= value.startSec) return "drop-page";

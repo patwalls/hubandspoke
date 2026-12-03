@@ -207,6 +207,35 @@ export const FONTS: Record<FontId, FontDefinition> = {
     assBold: false,
     metrics: metrics["inter-regular"],
   },
+  // HubSpot's own fallback for its brand sans (HubSpot Sans), per the
+  // HubSpot Academy brand guidance. OFL, from googlefonts/lexend.
+  "lexend-deca-regular": {
+    id: "lexend-deca-regular",
+    label: "Lexend Deca",
+    cssFamily: "ClipEditor Lexend Deca Regular",
+    cssWeight: 400,
+    assFamily: "Lexend Deca",
+    assBold: false,
+    metrics: metrics["lexend-deca-regular"],
+  },
+  "lexend-deca-medium": {
+    id: "lexend-deca-medium",
+    label: "Lexend Deca Medium",
+    cssFamily: "ClipEditor Lexend Deca Medium",
+    cssWeight: 500,
+    assFamily: "Lexend Deca Medium",
+    assBold: false,
+    metrics: metrics["lexend-deca-medium"],
+  },
+  "lexend-deca-bold": {
+    id: "lexend-deca-bold",
+    label: "Lexend Deca Bold",
+    cssFamily: "ClipEditor Lexend Deca Bold",
+    cssWeight: 700,
+    assFamily: "Lexend Deca",
+    assBold: true,
+    metrics: metrics["lexend-deca-bold"],
+  },
 };
 
 export const FONT_PUBLIC_DIR = "/fonts/clip-editor";

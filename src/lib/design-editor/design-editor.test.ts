@@ -7,7 +7,7 @@ import { buildStoryTemplate } from "./story-template";
 import { buildTmzTemplate } from "./tmz-template";
 import { buildAppsTemplate } from "./apps-template";
 import { DESIGN_PRESETS } from "./templates";
-import { aiCtaPattern, applyDmKeyword, applyHighlights, hasDmKeywordSlot, applyPhotoPick, fillTemplate, preferFounderPhoto, listSlots, reflowStacks, type DesignFill, type DesignFillValue } from "./template-fill";
+import { aiCtaPattern, applyDmKeyword, applyHighlights, hasDmKeywordSlot, applyPhotoPick, fillTemplate, keepAccentPeriod, preferFounderPhoto, listSlots, reflowStacks, type DesignFill, type DesignFillValue } from "./template-fill";
 import { formatFollowers, layoutChannel, resolveChannel } from "./channel";
 import { fontsUsed, pageToSatoriTree, videoPageLayers } from "./render-tree";
 import { buildDesignCaptionCues, activeCue } from "./captions";
@@ -273,6 +273,51 @@ describe("fillTemplate", () => {
   it("reflowStacks leaves pages without stacks alone", () => {
     const page = buildTechStackTemplate().pages[0];
     expect(reflowStacks(page)).toBe(page);
+  });
+});
+
+// HubSpot Academy carousel (2026-12-03): "1 / 6" page numbers that count
+// only the slides that survived the fill, and the orange headline period.
+describe("page numbers and the accent period", () => {
+  const text = (id: string, spans: DesignTextElement["spans"], ai: boolean): DesignTextElement => ({
+    id, name: id, type: "text", x: 80, y: 80, w: 900, h: 300, opacity: 1, locked: false, stack: null,
+    slot: ai ? { kind: "ai", hint: "write it" } : null, spans,
+    style: { fontId: "inter-regular", sizePx: 48, lineHeight: 1.1, letterSpacing: 0, color: "#141414", align: "left", valign: "top", uppercase: false, shadow: null, autoFit: false, minSizePx: 24 },
+  });
+  const pageWith = (id: string) => ({ id, background: "#F8F5EE", elements: [text(`${id}-n`, [{ text: "{{page}} / {{pages}}" }], false), text(`${id}-body`, [{ text: "Sample" }], true)] });
+  const template = { version: 1 as const, canvas: { width: 1080, height: 1350 }, template: "custom", pages: [pageWith("a"), pageWith("b"), pageWith("c"), pageWith("d")] };
+  const number = (doc: ReturnType<typeof fillTemplate>, i: number) => (doc.pages[i].elements[0] as DesignTextElement).spans[0].text;
+
+  it("numbers pages after optional ones drop out", () => {
+    const fill: DesignFill = { caption: "", values: [{ key: "a-body", text: "One" }, { key: "c-body", text: "Three" }, { key: "d-body", text: "Four" }] };
+    const doc = fillTemplate(template, fill, noPhoto);
+    expect(doc.pages).toHaveLength(3);
+    expect([0, 1, 2].map((i) => number(doc, i))).toEqual(["1 / 3", "2 / 3", "3 / 3"]);
+  });
+
+  const accentSample = [{ text: "AI answer engines look for content they can trust" }, { text: ".", color: "#FF4800" }];
+
+  it("keeps the template's coloured full stop when the AI's text ends in one", () => {
+    expect(keepAccentPeriod(accentSample, [{ text: "Trust holds the framework together." }])).toEqual([{ text: "Trust holds the framework together" }, { text: ".", color: "#FF4800" }]);
+  });
+
+  it("lays out a coloured full stop as part of the word before it (no space, never on its own line)", () => {
+    const el = text("h", [{ text: "Trust holds it together" }, { text: ".", color: "#FF4800" }], false);
+    const lines = layoutDesignText(el).lines;
+    const last = lines[lines.length - 1].words.slice(-2);
+    expect(last).toEqual([{ text: "together", color: null }, { text: ".", color: "#FF4800", glue: true }]);
+    // A coloured word after a space is still its own word.
+    const spaced = layoutDesignText(text("s", [{ text: "the " }, { text: "word", color: "#FF4800" }], false)).lines[0].words;
+    expect(spaced.map((w) => w.glue ?? false)).toEqual([false, false]);
+  });
+
+  it("leaves a question mark, a template without an accent, and an already-split period alone", () => {
+    const q = [{ text: "Did you do the work?" }];
+    expect(keepAccentPeriod(accentSample, q)).toBe(q);
+    const plain = [{ text: "Ends with a period." }];
+    expect(keepAccentPeriod([{ text: "Sample." }], plain)).toBe(plain);
+    const done = [{ text: "Done" }, { text: ".", color: "#FF4800" }];
+    expect(keepAccentPeriod(accentSample, done)).toBe(done);
   });
 });
 

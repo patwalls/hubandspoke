@@ -80,6 +80,9 @@ const FONT_HINTS: Record<(typeof FONT_IDS)[number], string> = {
   "inter-bold": "neutral UI sans, bold",
   "inter-semibold": "neutral UI sans, semibold",
   "inter-regular": "neutral UI sans, regular",
+  "lexend-deca-regular": "wide, friendly geometric sans, regular (HubSpot's fallback for HubSpot Sans)",
+  "lexend-deca-medium": "wide, friendly geometric sans, medium",
+  "lexend-deca-bold": "wide, friendly geometric sans, bold",
 };
 
 const TEXT_LOOK_SCHEMA = {

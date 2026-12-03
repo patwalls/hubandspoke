@@ -724,7 +724,7 @@ function StaticText({ el, originX, originY }: { el: DesignTextElement; originX: 
     <>
       {layout.lines.map((line, i) => (
         <div key={i} className="absolute flex whitespace-pre" style={{ left: line.x - originX, top: line.y - originY, height: layout.linePitchPx, lineHeight: `${layout.linePitchPx}px`, fontSize: layout.fontSizePx, fontFamily: `"${font.cssFamily}"`, fontWeight: font.cssWeight, color: el.style.color }}>
-          {line.words.map((w, wi) => <span key={wi}>{(wi > 0 ? " " : "") + w.text}</span>)}
+          {line.words.map((w, wi) => <span key={wi}>{(wi > 0 && !w.glue ? " " : "") + w.text}</span>)}
         </div>
       ))}
     </>
@@ -785,7 +785,7 @@ function TextView({
                   : undefined
               }
             >
-              {(wi > 0 ? " " : "") + w.text}
+              {(wi > 0 && !w.glue ? " " : "") + w.text}
             </span>
           ))}
         </div>

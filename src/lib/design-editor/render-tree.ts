@@ -69,7 +69,7 @@ function textNodes(el: DesignTextElement, origin: { x: number; y: number } = { x
             ...(w.color ? { color: w.color } : {}),
             ...(w.fontId ? { fontFamily: FONTS[w.fontId].cssFamily, fontWeight: FONTS[w.fontId].cssWeight } : {}),
           },
-          children: (wi > 0 ? " " : "") + w.text,
+          children: (wi > 0 && !w.glue ? " " : "") + w.text,
         },
       })),
     },

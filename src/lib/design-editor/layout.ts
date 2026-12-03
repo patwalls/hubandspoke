@@ -18,6 +18,8 @@ const BOLDER: Partial<Record<FontId, FontId>> = {
   "montserrat-semibold": "montserrat-bold",
   "montserrat-bold": "montserrat-extrabold",
   "poppins-semibold": "poppins-extrabold",
+  "lexend-deca-regular": "lexend-deca-bold",
+  "lexend-deca-medium": "lexend-deca-bold",
 };
 export function boldFontId(fontId: FontId): FontId {
   return BOLDER[fontId] ?? fontId;
@@ -25,8 +27,10 @@ export function boldFontId(fontId: FontId): FontId {
 
 export interface DesignLine {
   /** Each word with its colour and weight (from its span) — drawn as one
-   *  run each. `fontId` is set only on a bold word (the bolder font). */
-  words: Array<{ text: string; color: string | null; fontId?: FontId }>;
+   *  run each. `fontId` is set only on a bold word (the bolder font).
+   *  `glue` = no space before it: the rest of a word whose colour changes
+   *  mid-word (a headline's orange full stop, "trust" + "."). */
+  words: Array<{ text: string; color: string | null; fontId?: FontId; glue?: true }>;
   /** Left edge of the line in canvas px, after alignment. */
   x: number;
   /** Top of the line box in canvas px. */
@@ -47,7 +51,7 @@ export interface DesignTextLayout {
  *  hard breaks (`\n`). */
 /** A word that starts a new paragraph remembers how many blank lines
  *  preceded it — they become a paragraph gap in the layout. */
-type ParaWord = LaidOutWord & { color: string | null; blankBefore?: number };
+type ParaWord = LaidOutWord & { color: string | null; blankBefore?: number; glue?: true };
 
 function spanWords(spans: DesignSpan[], uppercase: boolean, baseFont: FontId): ParaWord[] {
   const bold = boldFontId(baseFont);
@@ -59,6 +63,10 @@ function spanWords(spans: DesignSpan[], uppercase: boolean, baseFont: FontId): P
   // line start (2026-10-14).
   let pendingBreak = false;
   spans.forEach((span, si) => {
+    // A span that starts right where the previous one ended (no whitespace
+    // on either side) continues that word in another colour.
+    const prevText = si > 0 ? spans[si - 1].text : "";
+    const continues = si > 0 && prevText.length > 0 && !/\s$/.test(prevText) && /^\S/.test(span.text) && out.length > 0;
     const segments = span.text.split(/\r?\n/);
     segments.forEach((line, li) => {
       const tokens = line.split(/\s+/).filter(Boolean);
@@ -76,6 +84,7 @@ function spanWords(spans: DesignSpan[], uppercase: boolean, baseFont: FontId): P
           ...(span.bold && bold !== baseFont ? { fontId: bold } : {}),
           ...(first ? { hardBreakBefore: true } : {}),
           ...(first && blank > 0 ? { blankBefore: blank } : {}),
+          ...(continues && li === 0 && wi === 0 ? { glue: true as const } : {}),
         });
         if (wi === 0) {
           blank = 0;
@@ -91,7 +100,15 @@ function spanWords(spans: DesignSpan[], uppercase: boolean, baseFont: FontId): P
 const PARAGRAPH_GAP = 0.65;
 
 function layoutAt(el: DesignTextElement, fontSizePx: number): DesignTextLayout {
-  const words = spanWords(el.spans, el.style.uppercase, el.style.fontId);
+  const parts = spanWords(el.spans, el.style.uppercase, el.style.fontId);
+  // The line breaker sees a glued word as part of the word before it (one
+  // width, never split); its parts are drawn as separate runs below.
+  const groups: ParaWord[][] = [];
+  for (const p of parts) {
+    if (p.glue && groups.length > 0) groups[groups.length - 1].push(p);
+    else groups.push([p]);
+  }
+  const words: ParaWord[] = groups.map((g) => (g.length === 1 ? g[0] : { ...g[0], text: g.map((p) => p.text).join("") }));
   // The shared engine works in canvas-% units; feed it a canvas whose height
   // makes `sizePct` equal our px, and whose width equals the box width.
   const canvas = { width: el.w, height: 100 };
@@ -142,11 +159,14 @@ function layoutAt(el: DesignTextElement, fontSizePx: number): DesignTextLayout {
   let offset = 0;
   const lines: DesignLine[] = base.lines.map((line, li) => {
     offset += lineGaps[li];
-    const lineWords = line.words.map((w) => {
-      const color = words[wi]?.color ?? null;
-      const fontId = words[wi]?.fontId;
+    const lineWords = line.words.flatMap((w) => {
+      const group = groups[wi] ?? [];
       wi += 1;
-      return { text: w.text, color, ...(fontId ? { fontId } : {}) };
+      if (group.length <= 1) {
+        const fontId = group[0]?.fontId;
+        return [{ text: w.text, color: group[0]?.color ?? null, ...(fontId ? { fontId } : {}) }];
+      }
+      return group.map((p, pi) => ({ text: p.text, color: p.color, ...(p.fontId ? { fontId: p.fontId } : {}), ...(pi > 0 ? { glue: true as const } : {}) }));
     });
     const x =
       el.style.align === "left"

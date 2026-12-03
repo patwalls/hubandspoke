@@ -34,6 +34,9 @@ const FONTS = {
   "inter-bold": "Inter-Bold.ttf",
   "inter-semibold": "Inter-SemiBold.ttf",
   "inter-regular": "Inter-Regular.ttf",
+  "lexend-deca-regular": "LexendDeca-Regular.ttf",
+  "lexend-deca-medium": "LexendDeca-Medium.ttf",
+  "lexend-deca-bold": "LexendDeca-Bold.ttf",
 };
 
 // Latin + Latin-1/Extended-A, general punctuation, currency, arrows.
