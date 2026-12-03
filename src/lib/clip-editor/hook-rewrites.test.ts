@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createDefaultDoc, createTextLayer, type ClipEditDoc, type TextLayer } from "./doc";
-import { cleanOnScreenTitle, collectHookRewrites, hookKey, hookRewrite, hookRewritesBlock, isRetitle, shippedHookLine, startingHookText, startsWithTitle, summarizeHookRewrites } from "./hook-rewrites";
+import { applyLook, createDefaultDoc, createTextElement, createTextLayer, lookFromDoc, type ClipEditDoc, type TextLayer } from "./doc";
+import { cleanOnScreenTitle, collectHookRewrites, hookKey, hookRewrite, hookRewritesBlock, isRetitle, shippedHookLine, startInTitleSlot, startingHookText, startsWithTitle, summarizeHookRewrites } from "./hook-rewrites";
 
 const AI = "Instead of building, he spent 60 to 70 percent of his week on the sales floor watching his team";
 const clip = (hook = AI): ClipEditDoc => structuredClone(createDefaultDoc({ startSec: 0, endSec: 30, hook }));
@@ -142,5 +142,47 @@ describe("retitling formats (hooks-learn M3)", () => {
     expect(cleanOnScreenTitle(undefined)).toBeNull();
     expect(cleanOnScreenTitle("")).toBeNull();
     expect(cleanOnScreenTitle(AI)).toBeNull();
+  });
+});
+
+describe("startInTitleSlot (hooks-learn M4: the title where the editors put it)", () => {
+  const TITLE = "What it costs to sell a dinosaur";
+  // A format look like one brand's: the hook visible AND its own title slot
+  // (a whole-clip "Title" element still saying its placeholder).
+  const lookWithSlot = () => {
+    const d = createDefaultDoc({ startSec: 0, endSec: 30, hook: "Your hook goes here" });
+    const slot = createTextElement({ kind: "title", canvas: d.canvas, sectionId: null });
+    return lookFromDoc({ ...d, layers: [...d.layers, { ...slot, text: "Your title 50 Char" }] });
+  };
+  const fresh = (introRanges: { startSec: number; endSec: number }[] = []) =>
+    applyLook(createDefaultDoc({ startSec: 100, endSec: 130, hook: TITLE, introRanges }), lookWithSlot());
+  const texts = (d: ClipEditDoc) => d.layers.filter((l): l is TextLayer => l.type === "text");
+
+  it("fills the look's title slot and starts the hook hidden (was: hook over a placeholder)", () => {
+    const before = fresh();
+    // Without M4 a new clip shows the hook AND "Your title 50 Char".
+    expect(texts(before).filter((l) => l.visible).map((l) => l.text)).toEqual([TITLE, "Your title 50 Char"]);
+    const d = startInTitleSlot(before, `  ${TITLE} `);
+    const slot = texts(d).find((l) => l.role === "generic")!;
+    expect(slot).toMatchObject({ text: TITLE, visible: true, sectionId: null, yPct: 62 });
+    expect(texts(d).find((l) => l.role === "hook")!.visible).toBe(false);
+    // What it ships with, untouched, is the title — not a rewrite to learn from.
+    expect(shippedHookLine(d)).toBe(TITLE);
+  });
+
+  it("a clip that opens with an intro shows the title on its main section only", () => {
+    const d = startInTitleSlot(fresh([{ startSec: 10, endSec: 14 }]), TITLE);
+    expect(texts(d).find((l) => l.role === "generic")!.sectionId).toBe("body");
+  });
+
+  it("no title, no slot, or two candidates → the doc is left alone", () => {
+    const d = fresh();
+    expect(startInTitleSlot(d, null)).toBe(d);
+    expect(startInTitleSlot(d, "  ")).toBe(d);
+    const plain = createDefaultDoc({ startSec: 0, endSec: 30, hook: TITLE });
+    expect(startInTitleSlot(plain, TITLE)).toBe(plain);
+    // A fixed CTA beside the slot: can't tell which is the title.
+    const two = withOwnText(fresh(), "Follow for more");
+    expect(startInTitleSlot(two, TITLE)).toBe(two);
   });
 });
