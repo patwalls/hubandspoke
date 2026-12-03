@@ -85,7 +85,7 @@ test("a picked channel turns Creating… at once and the panel stays usable", as
     }
 
     release();
-    await expect(page.getByText(/Created an Assigned cross-post draft on @e2e_tiktok_/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Created a cross-post on @e2e_tiktok_/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("cross-post-creating")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: new RegExp(`e2e_tiktok_${stamp}`) })).toBeDisabled();
     const [made] = await sql`

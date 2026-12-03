@@ -243,6 +243,9 @@ export function CrossPostTriagePanel({
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [assigneeUserId, setAssigneeUserId] = useState<string>("");
+  // Channels marked "needs an edit": created as Assigned to their editor
+  // instead of Ready To Publish (src/lib/cross-post-status.ts).
+  const [needsEditKeys, setNeedsEditKeys] = useState<Set<string>>(new Set());
   const [gateFailures, setGateFailures] = useState<GateFailure[]>(initialGateFailures ?? []);
   // Tab-embed instant submit: channels whose create is in flight / landed.
   const [creatingKeys, setCreatingKeys] = useState<Set<string>>(new Set());
@@ -258,6 +261,7 @@ export function CrossPostTriagePanel({
     setSelected(new Set());
     setShowAll(false);
     setAssigneeUserId("");
+    setNeedsEditKeys(new Set());
     setGateFailures([]);
   }, [candidate.id]);
 
@@ -290,6 +294,7 @@ export function CrossPostTriagePanel({
   function clearAndClose() {
     setSelected(new Set());
     setAssigneeUserId("");
+    setNeedsEditKeys(new Set());
     setGateFailures([]);
     onSubmitted?.();
   }
@@ -442,6 +447,17 @@ export function CrossPostTriagePanel({
       else next.delete(key);
       return next;
     });
+    if (!checked) toggleNeedsEdit(key, false);
+  }
+
+  function toggleNeedsEdit(key: string, on: boolean) {
+    setNeedsEditKeys((prev) => {
+      if (prev.has(key) === on) return prev;
+      const next = new Set(prev);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   }
 
   function toggleAll() {
@@ -474,14 +490,16 @@ export function CrossPostTriagePanel({
     keys: string[],
     opts: { manual: boolean },
   ): Promise<{
-    created: Array<{ productionItemId: string; accountHandle: string }>;
+    created: CreatedCrossPost[];
     skipped: number;
     gateFailures: GateFailure[];
     hardErrors: string[];
     /** Keys that ended created or already-existing (409). */
     doneKeys: string[];
   }> {
-    const created: Array<{ productionItemId: string; accountHandle: string }> = [];
+    const created: CreatedCrossPost[] = [];
+    // Snapshot now: the instant submit clears the panel's state right after.
+    const editKeys = new Set(needsEditKeys);
     const doneKeys: string[] = [];
     let skipped = 0;
     const gateFails: GateFailure[] = [];
@@ -503,6 +521,7 @@ export function CrossPostTriagePanel({
               assign: true,
               editorUserId: usualEditorFor(key)?.userId ?? assigneeUserId,
               manual: opts.manual,
+              needsEdit: editKeys.has(key),
             }),
           }
         );
@@ -542,6 +561,7 @@ export function CrossPostTriagePanel({
           key,
           productionItemId: json.id ?? "",
           accountHandle: handle,
+          needsEdit: editKeys.has(key),
         };
       })
     );
@@ -552,6 +572,7 @@ export function CrossPostTriagePanel({
           created.push({
             productionItemId: r.value.productionItemId,
             accountHandle: r.value.accountHandle,
+            needsEdit: r.value.needsEdit,
           });
         } else if (r.value.kind === "skipped") {
           skipped++;
@@ -694,6 +715,8 @@ export function CrossPostTriagePanel({
   async function handleSubmit() {
     if (!canEdit) return;
     const keys = Array.from(selected);
+    const editCount = keys.filter((k) => needsEditKeys.has(k)).length;
+    if (editCount > 0) trackUsage("cross-post:needs-edit", candidate.brand || brand);
     if (onSubmitStarted && dismissAfterSubmit && keys.length > 0) {
       void submitInBackground(keys);
       return;
@@ -1066,6 +1089,32 @@ export function CrossPostTriagePanel({
                         → {(usualEditorFor(key)!.name ?? "usual editor").split(" ")[0]}
                       </span>
                     )}
+                    {!isDone && isChecked && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={needsEditKeys.has(key)}
+                        data-testid="cross-post-needs-edit"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          toggleNeedsEdit(key, !needsEditKeys.has(key));
+                        }}
+                        title={
+                          needsEditKeys.has(key)
+                            ? "This one goes to its editor as Assigned (they get a notification). Click to send it straight to Ready To Publish instead."
+                            : "Needs an edit first? Click to create this one as Assigned to its editor instead of Ready To Publish."
+                        }
+                        className={cn(
+                          "rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap transition-colors disabled:opacity-50",
+                          needsEditKeys.has(key)
+                            ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-800"
+                            : "text-muted-foreground hover:text-foreground hover:bg-accent",
+                        )}
+                      >
+                        {needsEditKeys.has(key) ? "✎ Needs an edit" : "Needs edit?"}
+                      </button>
+                    )}
                     {isCreating && (
                       <span
                         className="inline-flex items-center gap-1 text-[10px] text-muted-foreground whitespace-nowrap"
@@ -1199,6 +1248,8 @@ export function CrossPostTriagePanel({
               ? "Pick at least one target"
               : !assigneeUserId
               ? "Pick an editor first"
+              : needsEditKeys.size > 0
+              ? "Channels marked “Needs an edit” go to their editor as Assigned; the rest land in Ready To Publish"
               : "Create cross-post drafts in Ready To Publish and remove this from the queue"
           }
         >
@@ -1323,16 +1374,18 @@ function formatCompact(n: number | null | undefined): string {
   return n.toLocaleString();
 }
 
-// Toast UX after a Cross-post submit. Spells out what was created and where
-// it lives:
-//   - 1 created → "Created an Assigned cross-post draft on @handle." with a
-//     deep link to that production item's detail page.
-//   - N created → "Created N Assigned cross-post drafts." with a link into
-//     the production view (where they sit in the Assigned column).
-//   - mixed success/skipped/failed → same shape, plus a description line
-//     summarizing the breakdown.
+interface CreatedCrossPost {
+  productionItemId: string;
+  accountHandle: string;
+  /** Created as Assigned (marked "needs an edit") rather than Ready To Publish. */
+  needsEdit?: boolean;
+}
+
+// Toast UX after a Cross-post submit. Says what was created and where it
+// went: Ready To Publish, or (a channel marked "needs an edit") Assigned to
+// its editor. One → a link to that post; several → a link to Production.
 function showSubmitToast(args: {
-  created: Array<{ productionItemId: string; accountHandle: string }>;
+  created: CreatedCrossPost[];
   skipped: number;
   failed: number;
   brand: string;
@@ -1345,28 +1398,33 @@ function showSubmitToast(args: {
     // All failed — handled by the caller's error path.
     return;
   }
+  const toEditor = created.filter((c) => c.needsEdit).length;
+  const ready = okCount - toEditor;
 
   const breakdown: string[] = [];
-  if (okCount > 0)
-    breakdown.push(`${okCount} new draft${okCount === 1 ? "" : "s"}`);
-  if (skipped > 0)
-    breakdown.push(`${skipped} already existed`);
+  if (ready > 0) breakdown.push(`${ready} ready to publish`);
+  if (toEditor > 0) breakdown.push(`${toEditor} sent to the editor (Assigned)`);
+  if (skipped > 0) breakdown.push(`${skipped} already existed`);
   if (failed > 0) breakdown.push(`${failed} failed`);
 
   if (okCount === 1) {
     const only = created[0];
     toast.success(
-      `Created an Assigned cross-post draft on @${only.accountHandle}.`,
+      only.needsEdit
+        ? `Sent the @${only.accountHandle} cross-post to its editor.`
+        : `Created a cross-post on @${only.accountHandle}.`,
       {
         description: [
-          breakdown.join(" · "),
-          "It's now in Production → Assigned, ready for the editor.",
+          skipped > 0 || failed > 0 ? breakdown.join(" · ") : "",
+          only.needsEdit
+            ? "It's in Production → Assigned, and the editor got a notification."
+            : "It's in Production → Ready To Publish.",
         ]
           .filter(Boolean)
           .join("\n"),
         action: only.productionItemId
           ? {
-              label: "Open draft →",
+              label: "Open post →",
               onClick: () =>
                 window.open(
                   `/${brand}/content/${only.productionItemId}`,
@@ -1384,14 +1442,9 @@ function showSubmitToast(args: {
 
   if (okCount > 1) {
     toast.success(
-      `Created ${okCount} Assigned cross-post drafts.`,
+      `Created ${okCount} cross-posts.`,
       {
-        description: [
-          breakdown.join(" · "),
-          "Each lands in Production → Assigned, ready for an editor.",
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        description: breakdown.join(" · "),
         action: {
           label: "Open production →",
           onClick: () =>
