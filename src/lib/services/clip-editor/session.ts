@@ -328,7 +328,9 @@ export async function loadClipEditorSession(args: {
   };
 }
 
-async function resolveLayerImageUrls(doc: ClipEditDoc): Promise<Record<string, string>> {
+/** Viewable (presigned) URLs for a doc's or look's logo layers, keyed by
+ *  layer id — the editor store's `imageUrls`. */
+export async function resolveLayerImageUrls(doc: Pick<ClipEditDoc, "layers">): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const layer of doc.layers) {
     if (layer.type === "image") out[layer.id] = await previewUrlFor(layer.src);

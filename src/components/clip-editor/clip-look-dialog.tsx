@@ -20,7 +20,7 @@ import { resolveScene } from "@/lib/clip-editor/scene";
 import { Inspector } from "./inspector";
 import { PlaybackEngine } from "./playback-engine";
 import { Stage } from "./stage";
-import { EditorStoreContext, createEditorStore, useEditor, useEditorStoreApi } from "./store";
+import { EditorStoreContext, commands, createEditorStore, useEditor, useEditorStoreApi } from "./store";
 import { framingFor } from "./framing";
 import { useCanEditBrand } from "@/components/brand-access";
 
@@ -28,7 +28,7 @@ const AUTOSAVE_DELAY_MS = 900;
 
 /** `intro`: a note under the header — the Add format flow's "last step"
  *  explanation. */
-export function ClipLookDialog({ open, onOpenChange, formatId, formatName, brand, look, aspectRatio, onSaved, intro, onBack }: {
+export function ClipLookDialog({ open, onOpenChange, formatId, formatName, brand, look, imageUrls, aspectRatio, onSaved, intro, onBack }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   formatId: string;
@@ -36,6 +36,9 @@ export function ClipLookDialog({ open, onOpenChange, formatId, formatName, brand
   brand: string;
   /** The format's current look; null = start from the default layout. */
   look: ClipLook | null;
+  /** Viewable URLs for the look's logo layers, keyed by layer id (the
+   *  GET clip-template route presigns them). */
+  imageUrls?: Record<string, string>;
   aspectRatio: AspectRatio;
   onSaved: () => void;
   intro?: string | null;
@@ -45,7 +48,7 @@ export function ClipLookDialog({ open, onOpenChange, formatId, formatName, brand
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[94vh] w-[97vw] max-w-[97vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1200px,97vw)]">
-        {open && <LookHost formatId={formatId} formatName={formatName} brand={brand} look={look} aspectRatio={aspectRatio} onSaved={onSaved} onClose={() => onOpenChange(false)} intro={intro ?? null} onBack={onBack ?? null} />}
+        {open && <LookHost formatId={formatId} formatName={formatName} brand={brand} look={look} imageUrls={imageUrls ?? {}} aspectRatio={aspectRatio} onSaved={onSaved} onClose={() => onOpenChange(false)} intro={intro ?? null} onBack={onBack ?? null} />}
       </DialogContent>
     </Dialog>
   );
@@ -55,8 +58,8 @@ export function ClipLookDialog({ open, onOpenChange, formatId, formatName, brand
  *  the format's `clip_aspect_ratio` (which every new clip edit of the
  *  format reads — session.ts → resolveClipAspectRatio), reloads the look and
  *  remounts the editor on the new frame. */
-function LookHost(props: { formatId: string; formatName: string; brand: string; look: ClipLook | null; aspectRatio: AspectRatio; onSaved: () => void; onClose: () => void; intro: string | null; onBack: (() => void) | null }) {
-  const [current, setCurrent] = useState({ look: props.look, aspectRatio: props.aspectRatio, epoch: 0 });
+function LookHost(props: { formatId: string; formatName: string; brand: string; look: ClipLook | null; imageUrls: Record<string, string>; aspectRatio: AspectRatio; onSaved: () => void; onClose: () => void; intro: string | null; onBack: (() => void) | null }) {
+  const [current, setCurrent] = useState({ look: props.look, imageUrls: props.imageUrls, aspectRatio: props.aspectRatio, epoch: 0 });
   const changeAspect = useCallback(
     async (next: AspectRatio, flush: () => Promise<boolean>) => {
       if (next === current.aspectRatio) return;
@@ -68,7 +71,7 @@ function LookHost(props: { formatId: string; formatName: string; brand: string; 
       }).catch(() => null);
       if (!res?.ok) return void toast.error("Couldn't change the shape — try again");
       const tpl = await fetch(`/api/formats/${props.formatId}/clip-template`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      setCurrent((c) => ({ look: tpl?.look ?? c.look, aspectRatio: (tpl?.aspectRatio as AspectRatio | undefined) ?? next, epoch: c.epoch + 1 }));
+      setCurrent((c) => ({ look: tpl?.look ?? c.look, imageUrls: tpl?.imageUrls ?? c.imageUrls, aspectRatio: (tpl?.aspectRatio as AspectRatio | undefined) ?? next, epoch: c.epoch + 1 }));
       props.onSaved();
     },
     [current.aspectRatio, props],
@@ -78,14 +81,15 @@ function LookHost(props: { formatId: string; formatName: string; brand: string; 
       key={current.epoch}
       {...props}
       look={current.look}
+      imageUrls={current.imageUrls}
       aspectRatio={current.aspectRatio}
       onChangeAspect={changeAspect}
     />
   );
 }
 
-function LookEditor(props: { formatId: string; formatName: string; brand: string; look: ClipLook | null; aspectRatio: AspectRatio; onSaved: () => void; onClose: () => void; intro: string | null; onBack: (() => void) | null; onChangeAspect: (next: AspectRatio, flush: () => Promise<boolean>) => Promise<void> }) {
-  const [store] = useState(() => createEditorStore({ doc: buildLookPreviewDoc(props.look, props.aspectRatio), revision: 0 }));
+function LookEditor(props: { formatId: string; formatName: string; brand: string; look: ClipLook | null; imageUrls: Record<string, string>; aspectRatio: AspectRatio; onSaved: () => void; onClose: () => void; intro: string | null; onBack: (() => void) | null; onChangeAspect: (next: AspectRatio, flush: () => Promise<boolean>) => Promise<void> }) {
+  const [store] = useState(() => createEditorStore({ doc: buildLookPreviewDoc(props.look, props.aspectRatio), revision: 0, imageUrls: props.imageUrls }));
   return (
     <EditorStoreContext.Provider value={store}>
       <LookWorkspace {...props} />
@@ -104,6 +108,7 @@ function LookWorkspace({ formatId, formatName, brand, onSaved, onClose, intro, o
   const canRedo = useEditor((s) => s.future.length > 0);
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
+  const apply = useEditor((s) => s.apply);
   const [engine] = useState(() => new PlaybackEngine());
   const plan = useMemo(() => compileRenderPlan(doc, SAMPLE_WORDS), [doc]);
   const scene = useMemo(() => resolveScene(plan), [plan]);
@@ -157,11 +162,24 @@ function LookWorkspace({ formatId, formatName, brand, onSaved, onClose, intro, o
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
+        return;
+      }
+      // ⌫ / Delete removes the selected logo or added text — as in the clip
+      // editor. The hook and captions stay (they have a visibility toggle).
+      if ((e.key === "Backspace" || e.key === "Delete") && !viewOnly) {
+        const { stageSelection, doc: current } = storeApi.getState();
+        if (stageSelection?.kind !== "layer") return;
+        const layer = current.layers.find((l) => l.id === stageSelection.id);
+        if (layer && (layer.type === "image" || (layer.type === "text" && layer.role !== "hook"))) {
+          e.preventDefault();
+          apply(commands.removeLayer(layer.id));
+          storeApi.getState().setStageSelection(null);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo]);
+  }, [undo, redo, apply, storeApi, viewOnly]);
 
   const close = async () => {
     if (!(await save())) return void toast.error("Couldn't save the look — try again");

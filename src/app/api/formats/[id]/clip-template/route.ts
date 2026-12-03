@@ -9,6 +9,7 @@ import { resolveClipAspectRatio } from "@/lib/db/formats";
 import { loadLookEdits } from "@/lib/services/clip-editor/look-edits";
 import { loadHookRewriteSummary } from "@/lib/services/clip-editor/hook-rewrites";
 import { loadTrimHabits } from "@/lib/services/clip-editor/trim-habits";
+import { resolveLayerImageUrls } from "@/lib/services/clip-editor/session";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -30,14 +31,17 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     .limit(1);
   if (!row) return NextResponse.json({ error: "Format not found" }, { status: 404 });
   const look = row.look ? clipLookSchema.safeParse(row.look) : null;
-  const [edits, hookRewrites, trims] = await Promise.all([
+  const [edits, hookRewrites, trims, imageUrls] = await Promise.all([
     look?.success && row.updatedAt
       ? loadLookEdits({ brand: row.brand, formatName: row.name, look: look.data, lookSavedAt: row.updatedAt }).catch((err) => (console.error("[clip-template] edits failed:", err), null))
       : null,
     loadHookRewriteSummary({ brand: row.brand, formatName: row.name }).catch((err) => (console.error("[clip-template] hook rewrites failed:", err), null)),
     loadTrimHabits({ brand: row.brand, formatName: row.name }).catch((err) => (console.error("[clip-template] trims failed:", err), null)),
+    // The logo layers' S3 keys aren't viewable by the browser: presign them
+    // so the look editor and thumbnail can draw a saved logo.
+    look?.success ? resolveLayerImageUrls(look.data).catch((err) => (console.error("[clip-template] image urls failed:", err), {})) : {},
   ]);
-  return NextResponse.json({ look: row.look ?? null, updatedAt: row.updatedAt, aspectRatio: resolveClipAspectRatio(row), edits, hookRewrites, trims });
+  return NextResponse.json({ look: row.look ?? null, updatedAt: row.updatedAt, aspectRatio: resolveClipAspectRatio(row), edits, hookRewrites, trims, imageUrls });
 }
 
 /** Save the look from the format page's look editor. Body: `{ look: ClipLook }`. */

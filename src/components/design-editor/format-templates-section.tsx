@@ -323,7 +323,7 @@ function Filmstrip({ doc, imageUrls, channels }: { doc: DesignDoc; imageUrls: Re
 
 function ClipLookCard({ brand, formatId, formatName, autoOpen, onAutoOpened, onFormatChanged, onBackToSetup }: { brand: string; formatId: string; formatName: string; autoOpen: boolean; onAutoOpened?: () => void; onFormatChanged?: () => void; onBackToSetup?: () => void }) {
   const canEdit = useCanEditBrand(brand);
-  const [look, setLook] = useState<{ look: ClipLook | null; updatedAt: string | null; aspectRatio: AspectRatio; edits: LookEdits | null; hookRewrites: HookRewriteSummary | null; trims: TrimSummary | null } | null>(null);
+  const [look, setLook] = useState<{ look: ClipLook | null; updatedAt: string | null; aspectRatio: AspectRatio; edits: LookEdits | null; hookRewrites: HookRewriteSummary | null; trims: TrimSummary | null; imageUrls: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const autoOpenRef = useRef(autoOpen);
@@ -336,8 +336,8 @@ function ClipLookCard({ brand, formatId, formatName, autoOpen, onAutoOpened, onF
   const load = useCallback(async () => {
     const res = await fetch(`/api/formats/${formatId}/clip-template`);
     if (res.ok) {
-      const json = (await res.json()) as { look: ClipLook | null; updatedAt: string | null; aspectRatio?: AspectRatio; edits?: LookEdits | null; hookRewrites?: HookRewriteSummary | null; trims?: TrimSummary | null };
-      setLook({ look: json.look, updatedAt: json.updatedAt, aspectRatio: json.aspectRatio ?? "9:16", edits: json.edits ?? null, hookRewrites: json.hookRewrites ?? null, trims: json.trims ?? null });
+      const json = (await res.json()) as { look: ClipLook | null; updatedAt: string | null; aspectRatio?: AspectRatio; edits?: LookEdits | null; hookRewrites?: HookRewriteSummary | null; trims?: TrimSummary | null; imageUrls?: Record<string, string> };
+      setLook({ look: json.look, updatedAt: json.updatedAt, aspectRatio: json.aspectRatio ?? "9:16", edits: json.edits ?? null, hookRewrites: json.hookRewrites ?? null, trims: json.trims ?? null, imageUrls: json.imageUrls ?? {} });
       if (autoOpenRef.current) {
         autoOpenRef.current = false;
         onAutoOpenedRef.current?.();
@@ -370,7 +370,7 @@ function ClipLookCard({ brand, formatId, formatName, autoOpen, onAutoOpened, onF
       ) : (
         <>
           <div className="flex items-start gap-4">
-            <LookThumbnail key={look.updatedAt ?? "none"} look={l ?? null} aspectRatio={look.aspectRatio} brand={brand} />
+            <LookThumbnail key={look.updatedAt ?? "none"} look={l ?? null} imageUrls={look.imageUrls} aspectRatio={look.aspectRatio} brand={brand} />
             {l ? (
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
                 <dt className="text-muted-foreground">Hook</dt>
@@ -400,7 +400,7 @@ function ClipLookCard({ brand, formatId, formatName, autoOpen, onAutoOpened, onF
             )}
           </div>
           <p className="text-[11px] text-muted-foreground">You can also save a look from inside any clip of this format: clip editor → ⋯ → “Save look as the format’s template”.</p>
-          <ClipLookDialog onBack={onBackToSetup ?? null} intro={fromCreate ? CLIP_LOOK_INTRO : null} open={editing} onOpenChange={(o) => { setEditing(o); if (!o) { setFromCreate(false); void load(); onFormatChanged?.(); } }} formatId={formatId} formatName={formatName} brand={brand} look={l ?? null} aspectRatio={look.aspectRatio} onSaved={() => {}} />
+          <ClipLookDialog onBack={onBackToSetup ?? null} intro={fromCreate ? CLIP_LOOK_INTRO : null} open={editing} onOpenChange={(o) => { setEditing(o); if (!o) { setFromCreate(false); void load(); onFormatChanged?.(); } }} formatId={formatId} formatName={formatName} brand={brand} look={l ?? null} imageUrls={look.imageUrls} aspectRatio={look.aspectRatio} onSaved={() => {}} />
         </>
       )}
     </Card>
@@ -523,8 +523,8 @@ function ClipLookEditorsChange({ edits, brand }: { edits: LookEdits; brand: stri
 
 /** The look on a placeholder, read-only — the card's picture of it. The stage
  *  reads the editor store even when inert, so give it a throwaway one. */
-function LookThumbnail({ look, aspectRatio, brand }: { look: ClipLook | null; aspectRatio: AspectRatio; brand: string }) {
-  const [store] = useState(() => createEditorStore({ doc: buildLookPreviewDoc(look, aspectRatio), revision: 0 }));
+function LookThumbnail({ look, imageUrls, aspectRatio, brand }: { look: ClipLook | null; imageUrls: Record<string, string>; aspectRatio: AspectRatio; brand: string }) {
+  const [store] = useState(() => createEditorStore({ doc: buildLookPreviewDoc(look, aspectRatio), revision: 0, imageUrls }));
   const [engine] = useState(() => new PlaybackEngine());
   const doc = store.getState().doc;
   const plan = useMemo(() => compileRenderPlan(doc, SAMPLE_WORDS), [doc]);
