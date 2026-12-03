@@ -12,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { TodayPaceLine } from "./today-pace-line";
 
 interface MetricTilesProps {
   productionData: MetricData;
@@ -276,6 +277,7 @@ export function MetricTiles({
             </Link>
           </div>
         )}
+        <TodayPaceLine brand={brand} />
       </div>
 
       <div className={`rounded-lg border p-4 ${viewsTileBorder}`}>
