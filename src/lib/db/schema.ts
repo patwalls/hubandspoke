@@ -2157,6 +2157,31 @@ export const usageEvents = pgTable(
   ],
 );
 
+// The "how would you feel if you could no longer use Hub & Spoke?" survey
+// (Sean Ellis's product-market-fit question). One row per person per round:
+// `answer` is null while they have only closed the pop-up, which snoozes it
+// (`dismissedAt`, `dismissCount`). Rules for when it shows: src/lib/pmf/survey.ts.
+// Results are shown on /pmf as totals, never with names.
+export const pmfSurveyResponses = pgTable(
+  "pmf_survey_responses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    // Which run of the survey: "2026-12". A new round asks everyone again.
+    round: text("round").notNull(),
+    answer: text("answer", { enum: ["very", "somewhat", "not"] }),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    dismissCount: integer("dismiss_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [uniqueIndex("uniq_pmf_survey_user_round").on(table.userId, table.round)],
+);
+
 export const invites = pgTable(
   "invites",
   {

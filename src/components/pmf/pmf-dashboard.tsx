@@ -16,6 +16,7 @@ import {
 import { GROUP_LABEL, type FeatureGroup } from "@/lib/pmf/features";
 import type { PmfData } from "@/lib/pmf/queries";
 import type { PersonRow, SignalStatus } from "@/lib/pmf/report";
+import { SEGMENT_MIN_ANSWERS, SURVEY_ANSWERS, SURVEY_BAR, SURVEY_MIN_ANSWERS, SURVEY_QUESTION, type SurveyTally } from "@/lib/pmf/survey";
 import { cn } from "@/lib/utils";
 
 // One colour per meaning, the same everywhere on the page.
@@ -183,7 +184,7 @@ const KIND: Record<PersonRow["kind"], { label: string; className: string }> = {
 };
 
 export function PmfDashboard({ data }: { data: PmfData }) {
-  const { report, origin, signals, signIns } = data;
+  const { report, origin, signals, signIns, survey } = data;
   const { headline, weeks, segments } = report;
   const [grain, setGrain] = useState<"day" | "week">("day");
   const [group, setGroup] = useState<FeatureGroup | "all">("all");
@@ -276,6 +277,104 @@ export function PmfDashboard({ data }: { data: PmfData }) {
               <p className="mt-1 text-[11px] text-muted-foreground/80">Bar: {s.bar}</p>
             </div>
           ))}
+        </div>
+      </Section>
+
+      <Section
+        id="pmf-survey"
+        title="Would they miss it?"
+        sub={
+          <>
+            Everyone is asked once, in a pop-up: &ldquo;{SURVEY_QUESTION}&rdquo; This is Sean Ellis&apos;s product-market-fit
+            question. The number that matters is the share who say very disappointed; {Math.round(SURVEY_BAR * 100)}% is his bar.
+            Answers are totals only, never names.{" "}
+            <a href="/pmf?pmf-survey=1" className="underline underline-offset-2 hover:text-foreground">
+              See the pop-up
+            </a>
+          </>
+        }
+      >
+        <div className="grid gap-3 lg:grid-cols-3" data-testid="pmf-survey-results">
+          <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-medium text-foreground">Very disappointed</div>
+              <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS[survey.status].className)}>
+                {STATUS[survey.status].icon}
+                {survey.status === "na" ? "Too few answers" : STATUS[survey.status].label}
+              </span>
+            </div>
+            <div className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-foreground" data-testid="pmf-survey-share">
+              {pct(survey.veryShare)}
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              {survey.answers === 0
+                ? "Nobody has answered yet. The pop-up shows the next time each person opens the app."
+                : `${survey.very} of ${survey.answers} ${survey.answers === 1 ? "answer" : "answers"}.`}{" "}
+              {survey.answers > 0 && survey.answers < SURVEY_MIN_ANSWERS ? `Graded once ${SURVEY_MIN_ANSWERS} people have answered.` : ""}
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground/80">
+              {survey.answers} of {survey.asked} accounts answered
+              {survey.skipped > 0 ? `, ${survey.skipped} closed it without answering` : ""}.
+            </p>
+          </div>
+
+          <Panel title="All answers">
+            <div className="space-y-2.5">
+              {SURVEY_ANSWERS.map((a) => (
+                <div key={a.value}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="text-foreground">{a.label}</span>
+                    <span className="shrink-0 tabular-nums text-foreground">
+                      <span className="font-medium">{survey[a.value]}</span>
+                      {survey.answers > 0 ? (
+                        <span className="ml-1.5 text-xs text-muted-foreground">{pct(survey[a.value] / survey.answers)}</span>
+                      ) : null}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    <ShareBar value={survey[a.value]} total={survey.answers} color={a.value === "very" ? C.making : C.rest} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel title="By what they do" sub="Fit usually shows up in one group first.">
+            <div className="space-y-2.5">
+              {(
+                [
+                  ["People who make content", survey.bySegment.maker],
+                  ["People who only look", survey.bySegment.reader],
+                  ["Not active this month", survey.bySegment.inactive],
+                ] as [string, SurveyTally][]
+              ).map(([label, t]) => (
+                <div key={label}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="text-foreground">{label}</span>
+                    <span className="shrink-0 tabular-nums text-foreground">
+                      {t.answers === 0 ? (
+                        <span className="text-xs text-muted-foreground">No answers yet</span>
+                      ) : t.hidden ? (
+                        <span className="text-xs text-muted-foreground">
+                          {t.answers} {t.answers === 1 ? "answer" : "answers"}, shown from {SEGMENT_MIN_ANSWERS} up
+                        </span>
+                      ) : (
+                        <>
+                          <span className="font-medium">{pct(t.veryShare)}</span>
+                          <span className="ml-1.5 text-xs text-muted-foreground">
+                            {t.very} of {t.answers} very disappointed
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    <ShareBar value={t.very} total={t.answers} color={C.making} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
         </div>
       </Section>
 

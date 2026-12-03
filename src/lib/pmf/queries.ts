@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { getBrands } from "@/lib/db/brands";
 import { featureForContentEvent, featureForUsage } from "./features";
 import { buildOrigin, type OriginReport, type PublishedRow } from "./origin";
+import { SURVEY_ROUND, summarizeSurvey, type SurveySegment, type SurveySummary } from "./survey";
 import { addDays, buildReport, buildSignals, MAX_WEEKS, type ActivityRow, type PmfPerson, type PmfReport, type Signal } from "./report";
 
 export interface PmfData {
@@ -17,6 +18,8 @@ export interface PmfData {
   signals: Signal[];
   /** Sign-ins recorded in the last 28 days (recorded since the page shipped). */
   signIns: number;
+  /** The "would you miss it?" survey, as totals. No names leave the server. */
+  survey: SurveySummary;
 }
 
 const ORIGIN_WEEKS = 26;
@@ -26,7 +29,7 @@ export async function getPmfData(now = new Date()): Promise<PmfData> {
   const since = addDays(today, -(MAX_WEEKS * 7 - 1));
   const originSince = addDays(today, -(ORIGIN_WEEKS * 7 - 1));
 
-  const [userRows, usage, making, comments, published, brands] = await Promise.all([
+  const [userRows, usage, making, comments, published, surveyRows, brands] = await Promise.all([
     db.execute<{ id: string; name: string | null; email: string; role: string; content_role: string | null; joined: string }>(sql`
       SELECT id, name, email, role, content_role, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS joined
       FROM users
@@ -65,6 +68,9 @@ export async function getPmfData(now = new Date()): Promise<PmfData> {
         AND published_at < (${today}::date + 1)
       GROUP BY 1, 2, 3
     `),
+    db.execute<{ user_id: string; answer: string | null }>(sql`
+      SELECT user_id, answer FROM pmf_survey_responses WHERE round = ${SURVEY_ROUND}
+    `),
     getBrands(),
   ]);
 
@@ -101,5 +107,20 @@ export async function getPmfData(now = new Date()): Promise<PmfData> {
   }));
   const origin = buildOrigin(publishedRows, today, new Map(brands.map((b) => [b.slug, b.label])), ORIGIN_WEEKS);
 
-  return { report, origin, signals: buildSignals(report, origin.month.share), signIns };
+  // Each answer is tagged with what the person does (from the last 28 days),
+  // then the names are dropped: /pmf shows totals only.
+  const kindOf = new Map(report.people.map((p) => [p.id, p.kind]));
+  const survey = summarizeSurvey(
+    [...surveyRows]
+      .filter((r) => kindOf.has(r.user_id))
+      .map((r) => {
+        const kind = kindOf.get(r.user_id);
+        const segment: SurveySegment =
+          kind === "both" || kind === "makes" ? "maker" : kind === "reads" || kind === "other" ? "reader" : "inactive";
+        return { answer: r.answer, segment };
+      }),
+    people.length,
+  );
+
+  return { report, origin, signals: buildSignals(report, origin.month.share), signIns, survey };
 }

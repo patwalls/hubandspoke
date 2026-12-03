@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Toaster } from "sonner";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { DashboardNav, SectionTabs } from "@/components/dashboard/nav";
 import { ScCreditsBanner } from "@/components/dashboard/sc-credits-banner";
 import { DescriptCreditsBanner } from "@/components/dashboard/descript-credits-banner";
@@ -11,7 +11,7 @@ import { UsageTracker } from "@/components/dashboard/usage-tracker";
 import { WhatsNewDialog, type WhatsNewCard } from "@/components/dashboard/whats-new-dialog";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { pmfSurveyResponses, users } from "@/lib/db/schema";
 import { getBrands, getDefaultBrandSlug } from "@/lib/db/brands";
 import { editableBrandSlugs } from "@/lib/brand-access";
 import { isFeatureEnabled } from "@/lib/feature-flags";
@@ -19,6 +19,8 @@ import { BrandAccessProvider } from "@/components/brand-access";
 import { ServerTodayProvider } from "@/lib/hooks/use-today";
 import { hrefFor, needsOpenedScreens, popupFor, visibleTo, type WhatsNewEntry, type WhatsNewViewer } from "@/lib/whats-new";
 import { getOpenedScreens } from "@/lib/whats-new/opened";
+import { PmfSurveyDialog } from "@/components/pmf/pmf-survey-dialog";
+import { SURVEY_ROUND, surveyDue } from "@/lib/pmf/survey";
 
 export default async function DashboardLayout({
   children,
@@ -98,6 +100,28 @@ export default async function DashboardLayout({
     : [];
   const whatsNewAll = visibleTo(viewer).slice(0, 30).map(toCard);
 
+  // The one-question product-market-fit pop-up (src/lib/pmf/survey.ts). Never
+  // on the same load as a What's new pop-up: one dialog at a time.
+  let pmfSurveyDue = false;
+  if (session.user.id && whatsNewUnseen.length === 0) {
+    const [surveyRow] = await db
+      .select({
+        answer: pmfSurveyResponses.answer,
+        dismissedAt: pmfSurveyResponses.dismissedAt,
+        dismissCount: pmfSurveyResponses.dismissCount,
+      })
+      .from(pmfSurveyResponses)
+      .where(and(eq(pmfSurveyResponses.userId, session.user.id), eq(pmfSurveyResponses.round, SURVEY_ROUND)))
+      .limit(1)
+      .catch(() => []);
+    pmfSurveyDue = surveyDue({
+      row: surveyRow ?? null,
+      email: session.user.email,
+      accountCreatedAt: userRow.createdAt,
+      now: new Date(),
+    });
+  }
+
   const brands = [
     allEntry,
     ...brandRows.map((b) => ({
@@ -143,6 +167,7 @@ export default async function DashboardLayout({
         <UsageTracker />
       </Suspense>
       <WhatsNewDialog unseen={whatsNewUnseen} all={whatsNewAll} />
+      <PmfSurveyDialog due={pmfSurveyDue} />
       <AssistantPanel />
       <Toaster position="bottom-right" richColors closeButton />
     </div>
