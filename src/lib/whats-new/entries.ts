@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-cross-post-needs-edit",
+    shippedAt: "2026-12-03T15:44:00Z",
+    kind: "feature",
+    title: "Send a cross-post that needs an edit straight to the editor",
+    body: "When you cross-post, tick a channel and click \"Needs edit?\" on it: that one is created as Assigned to its editor (they get a notification), while the other channels land in Ready To Publish as before. No more opening the new post to move it by hand.",
+    href: "/[brand]/queue/cross-post",
+    screen: "cross-post:needs-edit",
+    audience: { usersOf: ["/[brand]/queue/cross-post", "/[brand]/queue"] },
+  },
+  {
     id: "2026-12-03-today-so-far",
     shippedAt: "2026-12-03T07:03:00Z",
     kind: "feature",

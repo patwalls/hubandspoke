@@ -85,7 +85,7 @@ test("the row leaves the moment Cross-post is clicked; the create finishes behin
     }
 
     release();
-    await expect(page.getByText(/Created an Assigned cross-post draft on @e2e_tiktok_/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Created a cross-post on @e2e_tiktok_/)).toBeVisible({ timeout: 15_000 });
     const [made] = await sql`
       SELECT count(*)::int AS n FROM production_items
       WHERE source_type = 'cross_post' AND title = ${title}`;

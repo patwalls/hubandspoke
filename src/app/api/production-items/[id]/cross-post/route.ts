@@ -20,6 +20,7 @@ import { generateUtmCampaign } from "@/lib/utm-campaign";
 import { isNotionAuthoritative } from "@/lib/platform";
 import { PLATFORM_FIELD_MAP, type PostType } from "@/lib/platform-field-schemas";
 import { loadSourceCaption } from "@/lib/services/source-caption";
+import { crossPostCreateStatus } from "@/lib/cross-post-status";
 
 // Cross-post targets that get the same media-mirror + draft-seed treatment
 // as reposts. Without this the simulator on the redirect page lands in
@@ -62,7 +63,8 @@ interface RouteContext {
  *   { targetAccountId: string,
  *     targetPostType?: string | null,
  *     assign?: boolean,
- *     editorUserId?: string | null }
+ *     editorUserId?: string | null,
+ *     needsEdit?: boolean }
  *
  * Creates a new `cross_post` production item from the source item for the
  * given target account. Inherits title, thumbnail, format, pillar, and brand
@@ -78,6 +80,9 @@ interface RouteContext {
  *     item ready for publish in a single round-trip — cross-posts have no
  *     editorial work to do, so skipping the Assigned/Review/etc. middle
  *     statuses is intentional.
+ *   - …plus `needsEdit: true` → status = "Assigned": the picker's per-channel
+ *     "needs an edit" (a Short that needs reformatting) goes to the editor's
+ *     plate, not the publish list. See src/lib/cross-post-status.ts.
  *
  * On status='Ready To Publish' inserts, also writes a `cross_post_created`
  * activity event so the new row's content-detail page shows where it came
@@ -114,6 +119,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ? editorUserIdRaw.trim()
       : null;
   const assign = (body as { assign?: unknown }).assign === true;
+  const needsEdit = (body as { needsEdit?: unknown }).needsEdit === true;
   // Operator escape: create the cross-post row but skip the readiness gate
   // and the descript-derivative-create enqueue. Surfaced via the "I'll do
   // it manually" button when the gate would otherwise refuse. The row is
@@ -271,7 +277,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // queue-driven creates straight in "Ready To Publish". Every brand has
   // this status seeded in brand_statuses, so the literal is safe.
   const isQueueDriven = assign || !!editorUserIdOverride;
-  const status = isQueueDriven ? "Ready To Publish" : "Idea";
+  const status = crossPostCreateStatus({
+    assign,
+    hasEditorOverride: !!editorUserIdOverride,
+    needsEdit,
+  });
 
   const seededBody = await seededBodyPromise;
 
