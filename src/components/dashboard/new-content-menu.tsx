@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { NEW_POST_KINDS, type NewPostKind } from "@/lib/new-post-kinds";
 import { PillarVideoPicker, type PillarVideo } from "@/components/dashboard/pillar-video-picker";
 import { CLIP_PARAM } from "@/components/clip-editor/drafts";
+import { announceRestoredEditor } from "@/components/dashboard/use-dialog-url";
 import { useCanEditBrand, useEditableBrands } from "@/components/brand-access";
 
 interface BrandOption {
@@ -593,6 +594,8 @@ function NewPostFlow({
   const toEditor = (brand: string, param: string, id: string) => {
     onClose();
     router.push(`/${brand}/queue/repurposed?${param}=${encodeURIComponent(id)}`);
+    // Already on that queue: no remount, so tell its editor (no-op elsewhere).
+    announceRestoredEditor(param, id);
   };
   return (
     <NewPostDialog

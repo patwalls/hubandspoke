@@ -12,7 +12,7 @@
  * navigation, no re-render of the page. Next's app router keeps
  * `useSearchParams` in step with native history calls.
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function readUrlParam(param: string): string | null {
   if (typeof window === "undefined") return null;
@@ -24,6 +24,35 @@ function withParam(param: string, value: string | null): URL {
   if (value) url.searchParams.set(param, value);
   else url.searchParams.delete(param);
   return url;
+}
+
+/**
+ * The detached editors on the Repurposed queue (RestoredDesignEditor /
+ * RestoredClipEditor) read `?item=` / `?clip=` once, when they mount. The
+ * New menu sends a new post to that page; when the page is already open
+ * there is no remount, so the editor never saw the id (2026-12-03: a post
+ * made from New while a design was open on the queue didn't open). They
+ * can't just watch the URL either: a row's own dialog puts the same params
+ * there. So the New menu says so explicitly with this event.
+ */
+const RESTORE_EVENT = "hs:restore-editor";
+
+export function announceRestoredEditor(param: string, id: string): void {
+  window.dispatchEvent(new CustomEvent(RESTORE_EVENT, { detail: { param, id } }));
+}
+
+/** `param`'s id from the URL at mount, or from the New menu later. */
+export function useRestoredParam(param: string): [string | null, (id: string | null) => void] {
+  const [id, setId] = useState<string | null>(() => readUrlParam(param));
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ param?: string; id?: string }>).detail;
+      if (d?.param === param && d.id) setId(d.id);
+    };
+    window.addEventListener(RESTORE_EVENT, on);
+    return () => window.removeEventListener(RESTORE_EVENT, on);
+  }, [param]);
+  return [id, setId];
 }
 
 /** Set/clear a param in place (no history entry) — for ids that become

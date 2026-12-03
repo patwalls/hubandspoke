@@ -7,18 +7,17 @@
  * attach to. Mount the editor detached; closing drops the params. Twin of
  * RestoredDesignEditor.
  */
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useFeatureFlags } from "./use-feature-flags";
 import { CLIP_PARAM } from "./drafts";
-import { readUrlParam, replaceUrlParam } from "@/components/dashboard/use-dialog-url";
+import { replaceUrlParam, useRestoredParam } from "@/components/dashboard/use-dialog-url";
 
 const ClipEditorDialog = dynamic(() => import("./clip-editor-dialog").then((m) => m.ClipEditorDialog), { ssr: false });
 
 export function RestoredClipEditor({ brand, onDone }: { brand: string; onDone: () => void }) {
   const flags = useFeatureFlags();
-  const [clipIdeaId, setClipIdeaId] = useState<string | null>(() => readUrlParam(CLIP_PARAM));
+  const [clipIdeaId, setClipIdeaId] = useRestoredParam(CLIP_PARAM);
   const close = () => {
     replaceUrlParam(CLIP_PARAM, null);
     replaceUrlParam("candidate", null);
@@ -27,6 +26,7 @@ export function RestoredClipEditor({ brand, onDone }: { brand: string; onDone: (
   if (!flags?.clipEditor || !clipIdeaId) return null;
   return (
     <ClipEditorDialog
+      key={clipIdeaId}
       open
       onOpenChange={(open) => {
         if (!open) close();

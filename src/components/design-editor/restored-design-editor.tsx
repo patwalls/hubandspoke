@@ -7,17 +7,16 @@
  * Closing drops the params (no history entry was pushed on a fresh load).
  * Flag-only: only the design editor can open an item by id from here.
  */
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useFeatureFlags } from "@/components/clip-editor/use-feature-flags";
-import { readUrlParam, replaceUrlParam } from "@/components/dashboard/use-dialog-url";
+import { replaceUrlParam, useRestoredParam } from "@/components/dashboard/use-dialog-url";
 
 const DesignEditorDialog = dynamic(() => import("./design-editor-dialog").then((m) => m.DesignEditorDialog), { ssr: false });
 
 export function RestoredDesignEditor({ brand, onDone }: { brand: string; onDone: () => void }) {
   const flags = useFeatureFlags();
-  const [itemId, setItemId] = useState<string | null>(() => readUrlParam("item"));
+  const [itemId, setItemId] = useRestoredParam("item");
   const close = () => {
     replaceUrlParam("item", null);
     replaceUrlParam("candidate", null);
@@ -26,6 +25,7 @@ export function RestoredDesignEditor({ brand, onDone }: { brand: string; onDone:
   if (!flags?.designEditor || !itemId) return null;
   return (
     <DesignEditorDialog
+      key={itemId}
       open
       onOpenChange={(open) => {
         if (!open) close();
