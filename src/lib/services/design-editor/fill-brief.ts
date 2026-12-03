@@ -92,7 +92,7 @@ ${research ? `- Look things up when the template asks for something the transcri
 
 Never respond with plain text. Always finish by calling fill_design exactly once.`;
 
-const TOOL: Anthropic.Tool = {
+export const FILL_DESIGN_TOOL: Anthropic.Tool = {
   name: "fill_design",
   description: "Return a value for every slot of the template, plus the caption and notes for the editor.",
   // Opus 5.5 rejects forced tool_choice; strict keeps the schema-valid
@@ -370,7 +370,7 @@ export async function generateDesignFill(args: GenerateFillArgs): Promise<Genera
         // Opus 5.5 defaults to "medium" (Opus 5 was "high"); keep "high".
         output_config: { effort: "high" },
         system: systemPrompt(brandLabel, research),
-        tools: research ? [TOOL, WEB_SEARCH, WEB_FETCH] : [TOOL],
+        tools: research ? [FILL_DESIGN_TOOL, WEB_SEARCH, WEB_FETCH] : [FILL_DESIGN_TOOL],
         tool_choice: { type: "auto" },
         messages,
       });

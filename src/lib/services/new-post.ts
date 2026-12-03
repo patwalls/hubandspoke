@@ -37,7 +37,7 @@ import { normalizeFormatForWrite } from "@/lib/services/format-validation";
 import { generateUtmCampaign } from "@/lib/utm-campaign";
 import { loadFormatTemplate } from "@/lib/services/design-editor/format-template";
 import { youtubeIdFrom } from "@/lib/services/design-editor/assets";
-import { findOrCreateDesignItem } from "@/lib/services/design-editor/create-item";
+import { createRoundupDesignItem, findOrCreateDesignItem } from "@/lib/services/design-editor/create-item";
 import { ClipPostCreateError, findOrCreateClipPost, formatsForClipPosts } from "@/lib/services/clip-editor/from-candidate";
 import { pickPostClip, POST_CLIP_PICKER_VERSION } from "@/lib/services/clip-editor/pick-post-clip";
 import type { PostType } from "@/lib/platform-field-schemas";
@@ -188,16 +188,22 @@ export async function createNewPost(args: {
   kind: string;
   brand: string;
   formatId: string | null;
-  pillarId: string;
+  /** Unused for a roundup. */
+  pillarId: string | null;
   angle: string | null;
   actorUserId: string;
   flags: Flags;
+  /** A roundup design: no pillar, the rows come from the brand's videos
+   *  picked by the angle (the topic). Design formats only. */
+  roundup?: boolean;
   /** Override for tests. */
   pick?: typeof pickPostClip;
 }): Promise<CreateNewPostResult> {
   const kind = newPostKind(args.kind);
   if (!kind) throw new NewPostError("Unknown kind", 400);
   const angle = args.angle?.trim().slice(0, ANGLE_MAX_CHARS) || null;
+  if (args.roundup) return createRoundup({ ...args, kind, angle });
+  if (!args.pillarId) throw new NewPostError("Pick the pillar content", 400);
   const [pillar] = await db.select().from(productionItems).where(eq(productionItems.id, args.pillarId)).limit(1);
   if (!pillar || pillar.deletedAt) throw new NewPostError("Pillar content not found", 404);
   if (pillar.brand !== args.brand) throw new NewPostError("The pillar belongs to another brand", 400);
@@ -260,6 +266,29 @@ export async function createNewPost(args: {
     console.error("draft-algorithm-run enqueue (new-menu) failed:", err);
   }
   return { editor: "post", productionItemId };
+}
+
+/** New → a design post → Roundup: the format must open in the design
+ *  editor (a design template on an Instagram / Facebook post). */
+async function createRoundup(args: {
+  kind: NonNullable<ReturnType<typeof newPostKind>>;
+  brand: string;
+  formatId: string | null;
+  angle: string | null;
+  actorUserId: string;
+  flags: Flags;
+}): Promise<CreateNewPostResult> {
+  const notDesign = new NewPostError("A roundup needs a format with a design template", 400);
+  if (!args.formatId || !args.flags.designEditor || !isDesignPostType(args.kind.postType)) throw notDesign;
+  const [row] = await db.select({ id: formats.id, name: formats.name, brand: formats.brand }).from(formats).where(eq(formats.id, args.formatId)).limit(1);
+  if (!row || row.brand !== args.brand) throw new NewPostError("Format not found", 404);
+  if (!(await loadFormatTemplate(args.brand, row.name))) throw notDesign;
+  const postAs =
+    args.kind.postType === "facebook_post"
+      ? { postType: args.kind.postType, accountId: await accountFor(args.brand, await canonicalFormat(args.brand, row.name), args.kind.postType) }
+      : undefined;
+  const made = await createRoundupDesignItem({ brand: args.brand, targetFormatId: row.id, actorUserId: args.actorUserId, topic: args.angle, postAs });
+  return { editor: "design", productionItemId: made.productionItemId };
 }
 
 type Pillar = typeof productionItems.$inferSelect;

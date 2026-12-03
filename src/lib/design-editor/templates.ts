@@ -13,8 +13,9 @@ import { buildTmzTemplate } from "./tmz-template";
 import { buildAppsTemplate } from "./apps-template";
 import { buildQuoteCarouselTemplate } from "./quote-carousel-template";
 import { buildPlaybookHeroTemplate } from "./hero-cover-template";
+import { buildSheetsRoundupTemplate } from "./sheets-roundup-template";
 
-export type DesignPresetId = "playbook" | "playbook-hero" | "tech-stack" | "story" | "tmz" | "apps" | "quote-carousel" | "blank";
+export type DesignPresetId = "playbook" | "playbook-hero" | "tech-stack" | "story" | "tmz" | "apps" | "quote-carousel" | "sheets-roundup" | "blank";
 
 export const DESIGN_PRESETS: Record<DesignPresetId, { label: string; description: string; build: () => DesignDoc }> = {
   playbook: { label: "Playbook", description: "Photo + stat + headline, iOS Notes playbook, a clip as a YouTube card, a comment-to-DM CTA.", build: buildPlaybookTemplate },
@@ -24,6 +25,7 @@ export const DESIGN_PRESETS: Record<DesignPresetId, { label: string; description
   tmz: { label: "TMZ", description: "One image: the founder over a black band with a first-person quote in condensed caps.", build: buildTmzTemplate },
   apps: { label: "What My Apps Do", description: "Photo cover, then one Notes page per app: name, result, three bullets, a screenshot card.", build: buildAppsTemplate },
   "quote-carousel": { label: "Quote Carousel", description: "Two stills per slide with a line of the conversation over each, key words in yellow; a watch-the-episode closer.", build: buildQuoteCarouselTemplate },
+  "sheets-roundup": { label: "Google Sheets roundup", description: "One image: a Google Sheets screenshot listing businesses from the brand's videos (name, what it does, MRR), titled with the topic. Made for New → Roundup.", build: buildSheetsRoundupTemplate },
   blank: {
     label: "Blank",
     description: "One empty square page.",
@@ -39,6 +41,7 @@ export const DEFAULT_PRESET_FOR_FORMAT: Record<string, DesignPresetId> = {
   "TMZ": "tmz",
   "What My Apps Are & What They Do": "apps",
   "Quote Carousel": "quote-carousel",
+  "Google Sheets UI": "sheets-roundup",
 };
 
 export function isDesignPresetId(v: unknown): v is DesignPresetId {

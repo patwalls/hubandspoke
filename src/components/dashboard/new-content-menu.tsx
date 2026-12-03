@@ -642,6 +642,9 @@ function NewPostDialog({
   } | null>(null);
   const [formatId, setFormatId] = useState("");
   const [pickedPillarId, setPillarId] = useState("");
+  /** Design formats: one pillar video, or a roundup of businesses from the
+   *  brand's videos, picked by the angle (the topic). */
+  const [mode, setMode] = useState<"one" | "roundup">("one");
   const [angle, setAngle] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -678,8 +681,10 @@ function NewPostDialog({
       : (options?.pillars.find(usable)?.id ?? "");
   const brandRow = brands.find((b) => b.slug === brand) ?? null;
 
+  const roundup = mode === "roundup" && editor === "design";
+
   const canEdit = useCanEditBrand(brand || null);
-  const ready = canEdit && !!options && !!pillarId && !creating;
+  const ready = canEdit && !!options && (roundup ? !!formatId : !!pillarId) && !creating;
 
   async function create() {
     if (!ready) return;
@@ -693,7 +698,7 @@ function NewPostDialog({
           kind,
           brand,
           formatId: formatId || null,
-          pillarId,
+          ...(roundup ? { roundup: true } : { pillarId }),
           angle: angle.trim() || null,
         }),
       });
@@ -778,10 +783,57 @@ function NewPostDialog({
         </div>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
           <div className="flex flex-col gap-1.5 text-sm">
-            <span className="text-xs font-medium text-muted-foreground">
-              Pillar content
-            </span>
-            {options === null ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Pillar content
+              </span>
+              {editor === "design" && (
+                <div
+                  className="flex items-center rounded-lg border bg-muted/50 p-0.5 text-xs"
+                  role="radiogroup"
+                  aria-label="What the post is made from"
+                  data-testid="new-post-mode"
+                >
+                  {(
+                    [
+                      ["one", "One video"],
+                      ["roundup", "Roundup"],
+                    ] as const
+                  ).map(([m, label]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === m}
+                      onClick={() => setMode(m)}
+                      disabled={creating}
+                      className={cn(
+                        "rounded-md px-2.5 py-1 font-medium transition-colors",
+                        mode === m
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {roundup ? (
+              <div
+                className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground"
+                data-testid="new-post-roundup-note"
+              >
+                <Sparkles className="mt-0.5 size-3.5 shrink-0 text-pink-500" />
+                <span>
+                  The AI picks the videos itself: it searches all of this
+                  brand&apos;s videos for businesses that fit the angle below,
+                  one per row of the format&apos;s template. You can edit any
+                  of them in the editor.
+                </span>
+              </div>
+            ) : options === null ? (
               <span className="flex h-9 items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" /> Loading videos…
               </span>
@@ -838,12 +890,16 @@ function NewPostDialog({
             value={angle}
             onChange={setAngle}
             placeholder={
-              editor === "clip"
+              roundup
+                ? "e.g. Boring software businesses, with their MRR at the time of the episode"
+                : editor === "clip"
                 ? "e.g. The part where he explains how SEO got him his first 1,000 users"
                 : "e.g. Lead with the $18K/month number, then the automated marketing behind it"
             }
             hint={
-              editor === "clip"
+              roundup
+                ? "What the roundup is about: the AI picks the businesses that fit it. Leave it blank and it picks a theme."
+                : editor === "clip"
                 ? "Which part of the video, or what the clip should be about. The clip is picked and the post written around it; leave it blank and AI picks the strongest moment."
                 : "What the post is about: a topic, a point to make, a part of the video. The draft is built around it; leave it blank and it picks."
             }
@@ -852,7 +908,7 @@ function NewPostDialog({
         </div>
         <div className="flex items-center justify-between gap-3 border-t px-5 py-3">
           <span className="text-xs text-muted-foreground">
-            {EDITOR_LINE[editor]}
+            {roundup ? "Opens in the design editor. Finding the videos takes a few minutes." : EDITOR_LINE[editor]}
           </span>
           <div className="flex items-center gap-2">
             <Button

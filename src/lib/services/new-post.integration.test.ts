@@ -152,6 +152,38 @@ describe("createNewPost", () => {
     });
   });
 
+  describe("a roundup design", () => {
+    it("is a new post with no pillar, the topic as its angle, and no Draft Algorithm run", async () => {
+      const accountId = await getTestAccountId();
+      const format = await createTestFormat();
+      await createTestFormatChannel({ formatId: format.id, accountId, postType: "facebook_post" });
+      await createFormatTemplateFromPreset(format.id, "sheets-roundup");
+
+      const args = { kind: "facebook_post", brand: "starter-story", formatId: format.id, pillarId: null, angle: " boring software businesses ", actorUserId: await getTestUserId(), flags, roundup: true };
+      const made = await createNewPost(args);
+      madeItems.push(made.productionItemId);
+      expect(made.editor).toBe("design");
+      const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
+      expect(item).toMatchObject({ postType: "facebook_post", format: format.name, createdVia: "design-roundup", angle: "boring software businesses", pillarContentItemId: null });
+      expect(enqueue).not.toHaveBeenCalledWith("draft-algorithm-run", expect.anything(), expect.anything());
+      expect(enqueue).not.toHaveBeenCalledWith("draft-algorithm-run", expect.anything());
+
+      // Two roundups of one format are two posts.
+      const again = await createNewPost(args);
+      madeItems.push(again.productionItemId);
+      expect(again.productionItemId).not.toBe(made.productionItemId);
+    });
+
+    it("is refused on a format without a design template, and on a text platform", async () => {
+      const accountId = await getTestAccountId();
+      const plain = await createTestFormat();
+      await createTestFormatChannel({ formatId: plain.id, accountId, postType: "facebook_post" });
+      const base = { brand: "starter-story", pillarId: null, angle: null, actorUserId: await getTestUserId(), flags, roundup: true };
+      await expect(createNewPost({ ...base, kind: "facebook_post", formatId: plain.id })).rejects.toThrow(NewPostError);
+      await expect(createNewPost({ ...base, kind: "linkedin_post", formatId: plain.id })).rejects.toThrow("design template");
+    });
+  });
+
   it("a YouTube community post works with no format at all", async () => {
     const p = await pillar({ video: false });
     const made = await createNewPost({ kind: "youtube_community", brand: "starter-story", formatId: null, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags });

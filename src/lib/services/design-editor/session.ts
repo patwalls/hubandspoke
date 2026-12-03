@@ -17,6 +17,7 @@ import { ensureDmKeyword } from "@/lib/services/dm-keyword";
 import { resolveTranscriptWords, type EditorWord } from "@/lib/clip-editor/words";
 import { getPresignedGetUrl } from "@/lib/s3";
 import { generateDesignFill } from "./fill-brief";
+import { generateRoundupFill, ROUNDUP_CREATED_VIA } from "./roundup-fill";
 import { loadFormatTemplate } from "./format-template";
 import { previewUrlFor, sourceImageCandidates, youtubeThumbnailFor, type ImageCandidate } from "./assets";
 import { listBrandLogos } from "@/lib/services/brand-logos";
@@ -126,8 +127,9 @@ export async function loadDesignEditorSession(args: {
   if (!template) throw new DesignUnsupportedError("no_template");
 
   // Kick the filmstrip off first — it runs on the worker while the AI writes
-  // the brief, so the first draft usually already has a real photo.
-  await requestAutoFrames(item.sourceItemId).catch((err) => console.error("design-frames enqueue failed:", err));
+  // the brief, so the first draft usually already has a real photo. A
+  // roundup has no video of its own.
+  if (!item.roundup) await requestAutoFrames(item.sourceItemId).catch((err) => console.error("design-frames enqueue failed:", err));
 
   let design = await selectDesign(item.id);
   if (!design) {
@@ -215,7 +217,9 @@ export async function draftFirstDesign(args: { productionItemId: string; userId:
   // the best free one from the ManyChat pool, pointed at the post's
   // suggested destination — so the CTA never shows a placeholder.
   if (hasDmKeywordSlot(template.doc)) await ensureDmKeyword(item.id).catch((err) => console.error("[design-editor] ensureDmKeyword failed:", err));
-  const draft = await draftDoc(item.id, item.sourceItemId, template.doc, item.angle?.trim() || null);
+  const draft = item.roundup
+    ? await draftRoundupDoc(item.id, template.doc, item.angle, null)
+    : await draftDoc(item.id, item.sourceItemId, template.doc, item.angle?.trim() || null);
   await db
     .insert(designDocs)
     .values({ productionItemId: item.id, doc: draft.doc, generatedDoc: draft.doc, brief: draft.fill as unknown as Record<string, unknown>, createdByUserId: args.userId })
@@ -254,7 +258,9 @@ export async function regenerateDesign(args: {
   const template = item.format ? await loadFormatTemplate(item.brand, item.format) : null;
   if (!template) throw new DesignUnsupportedError("no_template");
   if (hasDmKeywordSlot(template.doc)) await ensureDmKeyword(item.id).catch((err) => console.error("[design-editor] ensureDmKeyword failed:", err));
-  const draft = await draftDoc(item.id, item.sourceItemId, template.doc, args.instruction);
+  const draft = item.roundup
+    ? await draftRoundupDoc(item.id, template.doc, item.angle, args.instruction)
+    : await draftDoc(item.id, item.sourceItemId, template.doc, args.instruction);
   await db
     .insert(designDocs)
     .values({ productionItemId: item.id, doc: draft.doc, generatedDoc: draft.doc, brief: draft.fill as unknown as Record<string, unknown>, briefInstruction: args.instruction, createdByUserId: args.userId })
@@ -294,6 +300,15 @@ async function draftDoc(itemId: string, sourceItemId: string, template: DesignDo
   const photo: DesignImageSource | null = (await coverPhotoFor(sourceItemId)) ?? (source ? null : (await sourceImageCandidates(sourceItemId))[0]?.src ?? null);
   const ctx = await designContext(itemId, sourceItemId, photo, source);
   return { fill, doc: fillTemplate(template, fill, ctx) };
+}
+
+/** A roundup's draft: the rows come from the brand's videos picked by topic
+ *  (roundup-fill.ts). No source video, so no photo, frames or clips. */
+async function draftRoundupDoc(itemId: string, template: DesignDoc, topic: string | null, instruction: string | null) {
+  const result = await generateRoundupFill({ productionItemId: itemId, template, topic, instruction });
+  if (!result.ok) throw new DesignUnsupportedError("ai_failed", describeFillFailure(result.failure));
+  const ctx = await designContext(itemId, itemId, null, null);
+  return { fill: result.fill, doc: fillTemplate(template, result.fill, ctx) };
 }
 
 /** Every fill failure in words Pat can act on — never just the reason code. */
@@ -429,6 +444,7 @@ export async function loadItem(id: string) {
       postType: productionItems.postType,
       pillarContentItemId: productionItems.pillarContentItemId,
       angle: productionItems.angle,
+      createdVia: productionItems.createdVia,
     })
     .from(productionItems)
     .where(eq(productionItems.id, id))
@@ -449,8 +465,11 @@ export async function loadItem(id: string) {
     postType: row.postType,
     sourceItemId,
     sourceTitle: source?.title ?? null,
-    /** The New menu's Angle: the first draft is steered by it. */
+    /** The New menu's Angle: the first draft is steered by it. For a
+     *  roundup it is the TOPIC the videos are picked by. */
     angle: row.angle,
+    /** A roundup (New → Roundup): no pillar video; drafted from many. */
+    roundup: row.createdVia === ROUNDUP_CREATED_VIA,
   };
 }
 

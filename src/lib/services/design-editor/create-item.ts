@@ -19,6 +19,7 @@ import { recordItemCreated } from "@/lib/services/item-created";
 import { normalizeFormatForWrite } from "@/lib/services/format-validation";
 import { generateUtmCampaign } from "@/lib/utm-campaign";
 import { loadFormatTemplate } from "./format-template";
+import { ROUNDUP_CREATED_VIA } from "./roundup-fill";
 
 export class DesignItemCreateError extends Error {
   constructor(message: string, public readonly status: 400 | 404) {
@@ -122,4 +123,59 @@ export async function findOrCreateDesignItem(args: {
   // opens (the AI brief takes ~17s on the web side).
   await requestAutoFrames(source.id).catch((err) => console.error("design-frames enqueue (design-editor) failed:", err));
   return { productionItemId: created.id, created: true };
+}
+
+/**
+ * A ROUNDUP design (New → a design post → Roundup): a post with no pillar
+ * video. Its rows come from many of the brand's videos, picked by `topic`
+ * when the editor opens (roundup-fill.ts). Always a new post: two roundups
+ * of one format are two posts. No repurpose trigger (there's no pillar
+ * pair) and no Draft Algorithm run (it drafts from a pillar): the design
+ * fill writes the caption, which seeds the Post tab at open.
+ */
+export async function createRoundupDesignItem(args: {
+  brand: string;
+  targetFormatId: string;
+  actorUserId: string;
+  /** What the roundup is about ("boring software businesses"); null = the AI picks. */
+  topic: string | null;
+  postAs?: { postType: string; accountId: string | null };
+}): Promise<{ productionItemId: string }> {
+  const [target] = await db.select().from(formats).where(eq(formats.id, args.targetFormatId)).limit(1);
+  if (!target) throw new DesignItemCreateError("Target format not found", 404);
+  if (target.brand !== args.brand) throw new DesignItemCreateError("Target format must belong to the same brand", 400);
+  if (!(await loadFormatTemplate(target.brand, target.name))) throw new DesignItemCreateError("This format has no design template", 400);
+
+  const channelMap = await getChannelsForFormats([target.id]);
+  const firstChannel = channelMap.get(target.id)?.[0] ?? null;
+  const postType = args.postAs?.postType ?? firstChannel?.postType ?? null;
+  const bestAccount = args.postAs ? null : await pickBestAccountForFormat({ brand: target.brand, format: target.name, postType: firstChannel?.postType ?? null });
+  const formatCheck = await normalizeFormatForWrite(target.brand, target.name);
+  const canonicalFormat = formatCheck.ok ? formatCheck.value : target.name;
+  const topic = args.topic?.trim() || null;
+  const title = topic ? `Roundup: ${topic.slice(0, 120)}` : `${canonicalFormat} roundup`;
+
+  const [created] = await db
+    .insert(productionItems)
+    .values({
+      brand: target.brand,
+      title,
+      status: "Assigned",
+      accountId: args.postAs ? args.postAs.accountId : (bestAccount?.accountId ?? firstChannel?.accountId ?? null),
+      postType,
+      format: canonicalFormat,
+      sourceType: "repurposed",
+      utmCampaign: await generateUtmCampaign(title),
+      editorUserId: args.actorUserId,
+      createdVia: ROUNDUP_CREATED_VIA,
+      angle: topic,
+    })
+    .returning({ id: productionItems.id });
+
+  try {
+    await recordItemCreated(db, { itemId: created.id, source: ROUNDUP_CREATED_VIA, actorUserId: args.actorUserId, format: canonicalFormat, sourceType: "repurposed", postType });
+  } catch (err) {
+    console.error("[design-editor] recordItemCreated (roundup) failed", err);
+  }
+  return { productionItemId: created.id };
 }

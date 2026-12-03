@@ -23,12 +23,14 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** Body: `{ kind, brand, formatId?, pillarId, angle? }` → `{ editor, productionItemId, clipIdeaId? }`. */
+/** Body: `{ kind, brand, formatId?, pillarId, angle? }` → `{ editor, productionItemId, clipIdeaId? }`.
+ *  A roundup design: `{ kind, brand, formatId, roundup: true, angle? }` (no pillar; the angle is the topic). */
 export async function POST(request: NextRequest) {
   const guard = await requireFeature("newsletterDrafter");
   if (guard.response) return guard.response;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body || typeof body.kind !== "string" || typeof body.brand !== "string" || typeof body.pillarId !== "string") {
+  const roundup = body?.roundup === true;
+  if (!body || typeof body.kind !== "string" || typeof body.brand !== "string" || (!roundup && typeof body.pillarId !== "string")) {
     return NextResponse.json({ error: "kind, brand and pillarId are required" }, { status: 400 });
   }
   const brandGuard = await requireBrandEdit(body.brand);
@@ -39,8 +41,9 @@ export async function POST(request: NextRequest) {
       kind: body.kind,
       brand: body.brand,
       formatId: typeof body.formatId === "string" && body.formatId ? body.formatId : null,
-      pillarId: body.pillarId,
+      pillarId: typeof body.pillarId === "string" ? body.pillarId : null,
       angle: typeof body.angle === "string" ? body.angle : null,
+      roundup,
       actorUserId: guard.session.user.id as string,
       flags,
     });
