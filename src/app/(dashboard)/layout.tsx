@@ -128,6 +128,7 @@ export default async function DashboardLayout({
         brands={brands}
         defaultBrand={defaultBrand}
         keepSectionOnBrandSwitch={isFeatureEnabled("brandSwitchKeepsSection", session.user)}
+        isAdmin={userRow.role === "admin"}
       />
       <main className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <div className="mb-4 sm:mb-6">

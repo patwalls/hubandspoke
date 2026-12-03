@@ -596,6 +596,12 @@ errors go to the self-hosted GlitchTip), so Dependabot and fork PRs run it too.
   route — a modal, a panel, a button that matters — calls `trackUsage("<area>:<thing>")` from
   `src/lib/usage/track.ts` when it opens, and the card's `screen` names that mark or route pattern,
   so the next look at `usage_events` can say whether it landed.
+- **A new top-level route** (a first path segment that is not a brand) goes in `TOP_LEVEL` in
+  `src/lib/usage/screen.ts`, or its views are stored as `/[brand]/...` with the route name as the
+  brand (the Learning Center was, until 2026-12-03).
+- **A new route or a new deliberate mark** also goes in the feature map `src/lib/pmf/features.ts`,
+  or `/pmf` (Analytics) counts the person as active but shows nobody using the feature. A mark that
+  fires because something was *shown* (not clicked) stays out of the map.
 - `screenFor()` (src/lib/usage/screen.ts) decides what a URL is stored as. A new route param that
   identifies a record must collapse to `[id]` there — never store raw ids or free text.
 

@@ -4,7 +4,7 @@ import { CredentialsSignin } from "next-auth";
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { usageEvents, users } from "@/lib/db/schema";
 import type { Role } from "@/lib/rbac";
 import { clientIp, ipThrottleKey, loginFailuresByEmail, loginFailuresByIp } from "@/lib/login-throttle";
 
@@ -63,6 +63,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const ok = await bcrypt.compare(password, user.passwordHash);
         if (!ok) return fail();
         loginFailuresByEmail.clear(email);
+        // One `auth:sign-in` mark per successful sign-in, for /pmf. Sessions
+        // last weeks, so this counts returns after a sign-out or expiry, not
+        // visits (those are the page views). Best-effort: never blocks login.
+        void db
+          .insert(usageEvents)
+          .values({ userId: user.id, kind: "action", screen: "auth:sign-in" })
+          .catch(() => {});
         return {
           id: user.id,
           email: user.email,

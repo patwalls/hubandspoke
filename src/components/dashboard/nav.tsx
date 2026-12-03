@@ -137,6 +137,8 @@ type NavProps = {
   defaultBrand: string;
   /** Flag `brandSwitchKeepsSection`: a brand chip keeps you on the same list page. */
   keepSectionOnBrandSwitch?: boolean;
+  /** Admins get the Analytics (/pmf) item in the account menu. */
+  isAdmin?: boolean;
 };
 
 export function DashboardNav({
@@ -146,6 +148,7 @@ export function DashboardNav({
   brands,
   defaultBrand,
   keepSectionOnBrandSwitch = false,
+  isAdmin = false,
 }: NavProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -402,6 +405,14 @@ export function DashboardNav({
                   </div>
                 </div>
                 <DropdownMenuSeparator />
+                {isAdmin ? (
+                  <DropdownMenuItem
+                    onClick={() => router.push("/pmf")}
+                    className="cursor-pointer"
+                  >
+                    Analytics
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                   onClick={() => router.push("/settings")}
                   className="cursor-pointer"

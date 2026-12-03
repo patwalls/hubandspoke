@@ -20,6 +20,16 @@ describe("screenFor", () => {
     expect(screenFor("/")).toEqual({ screen: "/", brand: null });
   });
 
+  it("does not mistake the Learning Center or /pmf for a brand", () => {
+    // Both were once recorded as `/[brand]/...` with brand "learning-center" / "pmf".
+    expect(screenFor("/learning-center/creating-clips")).toEqual({
+      screen: "/learning-center/creating-clips",
+      brand: null,
+    });
+    expect(screenFor("/learning-center")).toEqual({ screen: "/learning-center", brand: null });
+    expect(screenFor("/pmf")).toEqual({ screen: "/pmf", brand: null });
+  });
+
   it("never stores a content or format id", () => {
     expect(screenFor("/matg/content/1a2b3c4d-1111-2222-3333-444455556666").screen).toBe(
       "/[brand]/content/[id]",
