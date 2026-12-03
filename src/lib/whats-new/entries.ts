@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-today-so-far",
+    shippedAt: "2026-12-03T07:03:00Z",
+    kind: "feature",
+    title: "See how today is going at a glance",
+    body: "The Production This Week tile on the dashboard now says \"Today 7 · usual by now 9\": posts out since midnight next to what a usual day of this weekday had by this hour. Hover it to see the past days it compares with.",
+    href: "/[brand]",
+    screen: "dashboard:today-line:hover",
+    audience: { usersOf: ["/[brand]"] },
+  },
+  {
     id: "2026-12-02-post-status-age",
     shippedAt: "2026-12-02T08:51:32Z",
     kind: "feature",
