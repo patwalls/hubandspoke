@@ -294,6 +294,10 @@ const INLINE_DRAFTING_POST_TYPES: ReadonlySet<string> = new Set([
   // layout. Pat shouldn't see editorial Instructions on a draftable
   // post.
   "threads",
+  // Facebook (2026-12-03) — drafted like X / LinkedIn (text + photos or
+  // video; the LinkedIn mock with Facebook's media rules). Posts are often
+  // cross-posted from X, and the New menu now makes them.
+  "facebook_post",
   // Newsletter (2026-05-15) — drafting surface for in-app newsletters.
   // Subject + preview text + body editable inside the inbox mock; the
   // draft auto-ensure machinery the other inline post types use creates

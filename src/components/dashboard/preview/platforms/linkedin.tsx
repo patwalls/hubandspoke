@@ -42,7 +42,11 @@ export function LinkedInSimulator({
   itemId,
   onMediaMutated,
   onDraftMutated,
-}: SimulatorProps) {
+  mediaPostType = "linkedin",
+}: SimulatorProps & {
+  /** Whose media rules the drop zone enforces — Facebook posts reuse this mock. */
+  mediaPostType?: "linkedin" | "facebook_post";
+}) {
   const body = readLive(liveContent, fieldMap.caption, data.caption);
   const slides = data.slides;
   const hasMedia = slides.length > 0;
@@ -55,7 +59,7 @@ export function LinkedInSimulator({
   return (
     <DraftMediaDropZone
       itemId={itemId}
-      postType="linkedin"
+      postType={mediaPostType}
       editable={editable}
       slides={slides}
       onMediaMutated={onMediaMutated}

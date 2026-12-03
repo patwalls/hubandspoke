@@ -41,7 +41,8 @@ const introPick: typeof pickPostClip = async () => ({
 
 const INTRO_SKILL = "Clip out the intro and only the intro.";
 
-async function seed(opts: { videoHistory: boolean; skillVerdict?: "clip" | "whole_video" | "none" }) {
+async function seed(opts: { videoHistory: boolean; skillVerdict?: "clip" | "whole_video" | "none"; postType?: "x" | "facebook_post" }) {
+  const postType = opts.postType ?? "x";
   const accountId = await getTestAccountId();
   const format = await createTestFormat({
     instructions: INTRO_SKILL,
@@ -49,9 +50,9 @@ async function seed(opts: { videoHistory: boolean; skillVerdict?: "clip" | "whol
       ? { skillHash: skillHash(INTRO_SKILL), verdict: opts.skillVerdict, reason: "Seeded.", checkedAt: new Date().toISOString() }
       : null,
   });
-  await createTestFormatChannel({ formatId: format.id, accountId, postType: "x" });
+  await createTestFormatChannel({ formatId: format.id, accountId, postType });
   for (let i = 0; i < 3; i++) {
-    const past = await createTestProductionItem({ format: format.name, status: "Published", postType: "x" });
+    const past = await createTestProductionItem({ format: format.name, status: "Published", postType });
     if (opts.videoHistory) await createTestMedia({ productionItemId: past.id });
   }
   const pillar = await createTestProductionItem({ postType: "youtube_long", mediaS3Bucket: "vitest-bucket", mediaS3Key: "vitest/pillar.mp4" });
@@ -81,6 +82,16 @@ describe("findOrCreateClipPost", () => {
 
     const again = await findOrCreateClipPost({ pillarId: pillar.id, targetFormatId: format.id, actorUserId, pick: async () => { throw new Error("must not re-pick"); } });
     expect(again).toEqual({ ...first, created: false });
+  });
+
+  it("a Facebook video format works like X: its clip post is a Facebook post", async () => {
+    const { format, pillar, actorUserId } = await seed({ videoHistory: true, postType: "facebook_post" });
+    expect(await formatsForClipPosts("starter-story")).toContain(format.name);
+
+    const made = await findOrCreateClipPost({ pillarId: pillar.id, targetFormatId: format.id, actorUserId, pick: introPick });
+    madeItems.push(made.productionItemId);
+    const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
+    expect(item).toMatchObject({ postType: "facebook_post", sourceClipIdeaId: made.clipIdeaId, format: format.name });
   });
 
   it("refuses a format whose X posts don't carry video", async () => {

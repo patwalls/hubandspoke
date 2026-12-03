@@ -10,6 +10,12 @@
  *            are written, and the clip editor opens with the format's look.
  *            A video post on X goes through the queue's own path
  *            (clip-editor/from-candidate.ts).
+ *   Facebook — no format has a Facebook channel: Facebook posts are
+ *            cross-posts that keep the X / Instagram format they came from.
+ *            So a Facebook post offers those formats too (formatsForKind)
+ *            and opens in the same editor the format's own posts use — its
+ *            design template, its clip, or a reel cut — made AS a Facebook
+ *            post on the brand's Facebook account (`postAs`).
  *   post   — everything else (LinkedIn, X text, YouTube community, an IG
  *            post with no template): the item, and the Draft Algorithm
  *            writes its copy; the post's page opens.
@@ -24,7 +30,7 @@ import { db } from "@/lib/db";
 import { accounts, clipIdeas, formatChannels, formats, productionItems, repurposeTriggers, transcripts } from "@/lib/db/schema";
 import { withPillarHeat } from "@/lib/pillar-heat";
 import { enqueue } from "@/jobs/enqueue";
-import { editorForNewPost, isShortPostType, newPostKind } from "@/lib/new-post-kinds";
+import { editorForNewPost, isClipFeedPostType, isDesignPostType, isShortPostType, newPostKind } from "@/lib/new-post-kinds";
 import { pickBestAccountForFormat } from "@/lib/format-channels";
 import { recordItemCreated } from "@/lib/services/item-created";
 import { normalizeFormatForWrite } from "@/lib/services/format-validation";
@@ -74,21 +80,52 @@ export interface NewPostPillarOption {
   heat: number | null;
 }
 
+/** How far back "this format gets cross-posted to Facebook" looks. */
+const CROSS_POSTED_DAYS = 365;
+
+/** A format the New menu offers, with the post types its channels post as. */
+type FormatRow = { id: string; name: string; channelPostTypes: string[] };
+
+/**
+ * The brand's formats for a kind: those with a channel of its post type,
+ * and for Facebook also every format whose posts were cross-posted to
+ * Facebook in the last year (X Quotables, TMZ, Tech Stack Slideshow…).
+ */
+async function formatsForKind(brand: string, postType: string): Promise<FormatRow[]> {
+  const crossPosted =
+    postType === "facebook_post"
+      ? sql`OR lower(f.name) IN (
+          SELECT lower(p.format) FROM production_items p
+          WHERE p.brand = ${brand} AND p.post_type = 'facebook_post' AND p.format IS NOT NULL
+            AND p.deleted_at IS NULL AND p.created_at > now() - make_interval(days => ${CROSS_POSTED_DAYS}))`
+      : sql``;
+  const rows = await db.execute<{ id: string; name: string; channel_post_types: string[] | null }>(sql`
+    SELECT f.id, f.name,
+      (SELECT array_agg(DISTINCT fc.post_type) FROM format_channels fc WHERE fc.format_id = f.id AND fc.post_type IS NOT NULL) AS channel_post_types
+    FROM formats f
+    WHERE f.brand = ${brand}
+      AND (EXISTS (SELECT 1 FROM format_channels fc WHERE fc.format_id = f.id AND fc.post_type = ${postType}) ${crossPosted})
+    ORDER BY f.name
+  `);
+  return rows.map((r) => ({ id: r.id, name: r.name, channelPostTypes: r.channel_post_types ?? [] }));
+}
+
+/** A format whose own posts are reels / Shorts: a Facebook post of it is a cut too. */
+function isShortFormat(f: FormatRow): boolean {
+  return f.channelPostTypes.some(isShortPostType);
+}
+
 /** The brand's formats that post to this kind's platform, each with the editor it opens in. */
 export async function listNewPostFormats(brand: string, kindKey: string, flags: Flags): Promise<NewPostFormatOption[]> {
   const kind = newPostKind(kindKey);
   if (!kind) throw new NewPostError("Unknown kind", 400);
-  const rows = await db
-    .selectDistinct({ id: formats.id, name: formats.name })
-    .from(formats)
-    .innerJoin(formatChannels, eq(formatChannels.formatId, formats.id))
-    .where(and(eq(formats.brand, brand), eq(formatChannels.postType, kind.postType)))
-    .orderBy(formats.name);
-  const xVideo = kind.postType === "x" && flags.clipEditor ? new Set(await formatsForClipPosts(brand)) : new Set<string>();
+  const rows = await formatsForKind(brand, kind.postType);
+  const clipFormats = isClipFeedPostType(kind.postType) && flags.clipEditor ? new Set(await formatsForClipPosts(brand)) : new Set<string>();
   const out: NewPostFormatOption[] = [];
   for (const r of rows) {
-    const hasDesignTemplate = kind.postType === "instagram_post" && !!(await loadFormatTemplate(brand, r.name));
-    out.push({ id: r.id, name: r.name, editor: editorForNewPost({ postType: kind.postType, hasDesignTemplate, isXVideoFormat: xVideo.has(r.name), flags }) });
+    const hasDesignTemplate = isDesignPostType(kind.postType) && !!(await loadFormatTemplate(brand, r.name));
+    const isClipPostFormat = clipFormats.has(r.name) || (kind.postType === "facebook_post" && isShortFormat(r));
+    out.push({ id: r.id, name: r.name, editor: editorForNewPost({ postType: kind.postType, hasDesignTemplate, isClipPostFormat, flags }) });
   }
   return out;
 }
@@ -166,6 +203,7 @@ export async function createNewPost(args: {
   if (pillar.brand !== args.brand) throw new NewPostError("The pillar belongs to another brand", 400);
 
   let format: { id: string; name: string } | null = null;
+  let formatRow: FormatRow | null = null;
   if (args.formatId) {
     const [row] = await db
       .select({ id: formats.id, name: formats.name, brand: formats.brand })
@@ -174,22 +212,35 @@ export async function createNewPost(args: {
       .limit(1);
     if (!row || row.brand !== args.brand) throw new NewPostError("Format not found", 404);
     format = { id: row.id, name: row.name };
+    formatRow = (await formatsForKind(args.brand, kind.postType)).find((f) => f.id === row.id) ?? null;
   }
 
-  const hasDesignTemplate = !!format && kind.postType === "instagram_post" && !!(await loadFormatTemplate(args.brand, format.name));
-  const isXVideoFormat = !!format && kind.postType === "x" && args.flags.clipEditor && (await formatsForClipPosts(args.brand)).includes(format.name);
-  const editor = editorForNewPost({ postType: kind.postType, hasDesignTemplate, isXVideoFormat, flags: args.flags });
+  // A Facebook post of an X / Instagram format: made in that format's editor,
+  // but as a Facebook post on the brand's Facebook account.
+  const postAs =
+    kind.postType === "facebook_post" && format
+      ? { postType: kind.postType, accountId: await accountFor(args.brand, await canonicalFormat(args.brand, format.name), kind.postType) }
+      : undefined;
+  const shortFormat = kind.postType === "facebook_post" && !!formatRow && isShortFormat(formatRow);
+  const hasDesignTemplate = !!format && isDesignPostType(kind.postType) && !!(await loadFormatTemplate(args.brand, format.name));
+  const isClipPostFormat =
+    !!format && isClipFeedPostType(kind.postType) && args.flags.clipEditor && (shortFormat || (await formatsForClipPosts(args.brand)).includes(format.name));
+  const editor = editorForNewPost({ postType: kind.postType, hasDesignTemplate, isClipPostFormat, flags: args.flags });
 
   if (editor === "design" && format) {
-    const made = await findOrCreateDesignItem({ pillarId: pillar.id, targetFormatId: format.id, actorUserId: args.actorUserId, angle });
+    const made = await findOrCreateDesignItem({ pillarId: pillar.id, targetFormatId: format.id, actorUserId: args.actorUserId, angle, postAs });
     // Reopening an open design of this pair: the new angle still steers its Regenerate / Draft Algorithm.
     if (!made.created && angle) await db.update(productionItems).set({ angle }).where(eq(productionItems.id, made.productionItemId));
     return { editor, productionItemId: made.productionItemId };
   }
 
-  if (editor === "clip" && format && kind.postType === "x") {
+  if (editor === "clip" && shortFormat) {
+    // A reel / Short format's Facebook post is the same kind of cut.
+    return createShort({ pillar, format, postType: kind.postType, angle, actorUserId: args.actorUserId, pick: args.pick ?? pickPostClip });
+  }
+  if (editor === "clip" && format && isClipFeedPostType(kind.postType)) {
     try {
-      const made = await findOrCreateClipPost({ pillarId: pillar.id, targetFormatId: format.id, actorUserId: args.actorUserId, angle, pick: args.pick });
+      const made = await findOrCreateClipPost({ pillarId: pillar.id, targetFormatId: format.id, actorUserId: args.actorUserId, angle, pick: args.pick, postAs });
       return { editor, productionItemId: made.productionItemId, clipIdeaId: made.clipIdeaId };
     } catch (err) {
       // A format that posts the whole video, or a pillar with no video yet:

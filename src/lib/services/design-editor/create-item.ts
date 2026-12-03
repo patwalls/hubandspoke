@@ -34,6 +34,9 @@ export async function findOrCreateDesignItem(args: {
   /** The New menu's Angle, written with the item so the first draft and
    *  the Draft Algorithm (enqueued below) both see it. */
   angle?: string | null;
+  /** Make the post as another post type than the format's channel — a
+   *  Facebook post of an Instagram format (the New menu's Facebook post). */
+  postAs?: { postType: string; accountId: string | null };
 }): Promise<{ productionItemId: string; created: boolean }> {
   const [source] = await db.select().from(productionItems).where(eq(productionItems.id, args.pillarId)).limit(1);
   if (!source) throw new DesignItemCreateError("Source item not found", 404);
@@ -41,6 +44,10 @@ export async function findOrCreateDesignItem(args: {
   if (!target) throw new DesignItemCreateError("Target format not found", 404);
   if (target.brand !== source.brand) throw new DesignItemCreateError("Target format must belong to the same brand", 400);
   if (!(await loadFormatTemplate(target.brand, target.name))) throw new DesignItemCreateError("This format has no design template", 400);
+
+  const channelMap = await getChannelsForFormats([target.id]);
+  const firstChannel = channelMap.get(target.id)?.[0] ?? null;
+  const postType = args.postAs?.postType ?? firstChannel?.postType ?? null;
 
   const [existing] = await db
     .select({ id: productionItems.id })
@@ -50,6 +57,8 @@ export async function findOrCreateDesignItem(args: {
         eq(productionItems.pillarContentItemId, source.id),
         eq(productionItems.format, target.name),
         eq(productionItems.createdVia, "design-editor"),
+        // The Instagram design and its Facebook twin are separate posts.
+        ...(postType ? [eq(productionItems.postType, postType)] : []),
         notInArray(productionItems.status, ["Published", "Killed"]),
         isNull(productionItems.deletedAt),
       ),
@@ -58,13 +67,13 @@ export async function findOrCreateDesignItem(args: {
     .limit(1);
   if (existing) return { productionItemId: existing.id, created: false };
 
-  const channelMap = await getChannelsForFormats([target.id]);
-  const firstChannel = channelMap.get(target.id)?.[0] ?? null;
-  const bestAccount = await pickBestAccountForFormat({
-    brand: source.brand,
-    format: target.name,
-    postType: firstChannel?.postType ?? null,
-  });
+  const bestAccount = args.postAs
+    ? null
+    : await pickBestAccountForFormat({
+        brand: source.brand,
+        format: target.name,
+        postType: firstChannel?.postType ?? null,
+      });
   const formatCheck = await normalizeFormatForWrite(source.brand, target.name);
   const canonicalFormat = formatCheck.ok ? formatCheck.value : target.name;
 
@@ -75,8 +84,8 @@ export async function findOrCreateDesignItem(args: {
       title: source.title,
       thumbnail: source.thumbnail,
       status: "Assigned",
-      accountId: bestAccount?.accountId ?? firstChannel?.accountId ?? null,
-      postType: firstChannel?.postType ?? null,
+      accountId: args.postAs ? args.postAs.accountId : (bestAccount?.accountId ?? firstChannel?.accountId ?? null),
+      postType,
       format: canonicalFormat,
       sourceType: "repurposed",
       pillarContentNotionId: source.notionId,
@@ -95,7 +104,7 @@ export async function findOrCreateDesignItem(args: {
       actorUserId: args.actorUserId,
       format: canonicalFormat,
       sourceType: "repurposed",
-      postType: firstChannel?.postType ?? null,
+      postType,
     });
   } catch (err) {
     console.error("[design-editor] recordItemCreated failed", err);

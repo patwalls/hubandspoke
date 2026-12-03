@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 test("every kind is live; a LinkedIn post opens on its page with the angle kept", async ({ page }) => {
   await page.goto("/starter-story");
   await page.getByTestId("new-content").click();
-  for (const kind of ["newsletter", "instagram_post", "instagram_reel", "youtube_short", "youtube_community", "x_post", "linkedin_post"]) {
+  for (const kind of ["newsletter", "instagram_post", "instagram_reel", "youtube_short", "youtube_community", "x_post", "linkedin_post", "facebook_post"]) {
     await expect(page.getByTestId(`new-content-${kind}`)).toBeEnabled();
   }
   await expect(page.getByText("Soon", { exact: true })).toHaveCount(0);

@@ -33,12 +33,13 @@ import { pickPostClip, POST_CLIP_PICKER_VERSION, type PickPostClipResult, type P
 import { classifySkill, skillChecksFor } from "./skill-clip-check";
 import { routeFormat, type ClipPostRoute } from "@/lib/clip-editor/clip-post-route";
 import { formatsWithDesignTemplate } from "@/lib/services/design-editor/format-template";
+import type { PostType } from "@/lib/platform-field-schemas";
 
 export const CLIP_POST_CREATED_VIA = "clip-editor";
 export const CLIP_POST_GENERATED_BY = "clip-editor:spoke";
 
 /** Post types whose SPOKE candidates open in the clip editor, post first. */
-const CLIP_POST_TYPES = ["x"] as const;
+const CLIP_POST_TYPES = ["x", "facebook_post"] as const;
 
 
 export class ClipPostCreateError extends Error {
@@ -258,6 +259,9 @@ export async function findOrCreateClipPost(args: {
   angle?: string | null;
   /** Override for tests. */
   pick?: typeof pickPostClip;
+  /** Make the post as another post type than the format's channel — a
+   *  Facebook post of an X format (the New menu's Facebook post). */
+  postAs?: { postType: string; accountId: string | null };
 }): Promise<{ clipIdeaId: string; productionItemId: string; created: boolean }> {
   const [source] = await db.select().from(productionItems).where(eq(productionItems.id, args.pillarId)).limit(1);
   if (!source) throw new ClipPostCreateError("Source item not found", 404, "not_found");
@@ -265,15 +269,16 @@ export async function findOrCreateClipPost(args: {
   if (!target) throw new ClipPostCreateError("Target format not found", 404, "not_found");
   if (target.brand !== source.brand) throw new ClipPostCreateError("Target format must belong to the same brand", 400, "not_found");
 
-  const existing = await findOpenClipPost(db, source.id, target.name);
+  const channelMap = await getChannelsForFormats([target.id]);
+  const channel = channelMap.get(target.id)?.find((c) => (CLIP_POST_TYPES as readonly string[]).includes(c.postType ?? "")) ?? null;
+  const postType = args.postAs?.postType ?? channel?.postType ?? "x";
+
+  const existing = await findOpenClipPost(db, source.id, target.name, postType);
   if (existing) return { ...existing, created: false };
 
   const pick = await pickClipForPair({ source, target, angle: args.angle, pick: args.pick });
 
-  const channelMap = await getChannelsForFormats([target.id]);
-  const channel = channelMap.get(target.id)?.find((c) => (CLIP_POST_TYPES as readonly string[]).includes(c.postType ?? "")) ?? null;
-  const postType = channel?.postType ?? "x";
-  const bestAccount = await pickBestAccountForFormat({ brand: source.brand, format: target.name, postType });
+  const bestAccount = args.postAs ? null : await pickBestAccountForFormat({ brand: source.brand, format: target.name, postType: postType as PostType });
   const formatCheck = await normalizeFormatForWrite(source.brand, target.name);
   const canonicalFormat = (formatCheck.ok && formatCheck.value) || target.name;
 
@@ -282,7 +287,7 @@ export async function findOrCreateClipPost(args: {
     // effect) must land on ONE post: serialize per pair, then look again —
     // the loser returns the winner's (its pick is simply dropped).
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`clip-post:${source.id}:${target.id}`}))`);
-    const raced = await findOpenClipPost(tx, source.id, canonicalFormat);
+    const raced = await findOpenClipPost(tx, source.id, canonicalFormat, postType);
     if (raced) return { ...raced, created: false };
 
     const [idea] = await tx
@@ -309,7 +314,7 @@ export async function findOrCreateClipPost(args: {
         title: source.title,
         thumbnail: source.thumbnail,
         status: "Assigned",
-        accountId: bestAccount?.accountId ?? channel?.accountId ?? null,
+        accountId: args.postAs ? args.postAs.accountId : (bestAccount?.accountId ?? channel?.accountId ?? null),
         postType,
         format: canonicalFormat,
         sourceType: "repurposed",
@@ -360,6 +365,8 @@ async function findOpenClipPost(
   q: Pick<typeof db, "select">,
   pillarId: string,
   formatName: string,
+  /** The X post and its Facebook twin are separate posts. */
+  postType: string,
 ): Promise<{ clipIdeaId: string; productionItemId: string } | null> {
   const [row] = await q
     .select({ id: productionItems.id, clipIdeaId: productionItems.sourceClipIdeaId })
@@ -369,6 +376,7 @@ async function findOpenClipPost(
         eq(productionItems.pillarContentItemId, pillarId),
         eq(productionItems.format, formatName),
         eq(productionItems.createdVia, CLIP_POST_CREATED_VIA),
+        eq(productionItems.postType, postType),
         isNotNull(productionItems.sourceClipIdeaId),
         notInArray(productionItems.status, ["Published", "Killed"]),
         isNull(productionItems.deletedAt),

@@ -44,7 +44,7 @@ const SIMULATORS: Record<PlatformKey, (props: SimulatorProps) => React.ReactNode
   newsletter: NewsletterSimulator,
   snapchat_story: TikTokSimulator,
   snapchat_spotlight: TikTokSimulator,
-  facebook_post: LinkedInSimulator,
+  facebook_post: (props) => <LinkedInSimulator {...props} mediaPostType="facebook_post" />,
 };
 
 const PLATFORM_LABEL: Record<PlatformKey, string> = {

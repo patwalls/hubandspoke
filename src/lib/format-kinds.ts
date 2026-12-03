@@ -104,7 +104,7 @@ const carousel = (
   designer,
 });
 
-// The design editor only opens Instagram posts today (editorForNewPost in
+// The design editor opens Instagram and Facebook posts (editorForNewPost in
 // new-post-kinds.ts); carousels elsewhere are drafted on the post's page.
 const WRITTEN = "Drafted by AI from the pillar video, edited on the post's page";
 const WRITTEN_NEXT = "Check the Skill, then make a post from the New menu";
@@ -206,6 +206,10 @@ export const FORMAT_PLATFORMS: FormatPlatform[] = [
     carouselPostType: "facebook_post",
     clipTarget: "Facebook",
     aspect: "9:16",
+    carouselLabel: "Facebook carousel / image post",
+    carouselEditorLine: "Built slide-by-slide in the design editor",
+    carouselNextStep: "Set up the design template (slides, fonts, layout)",
+    carouselDesigner: "design",
   }),
   {
     key: "newsletter",

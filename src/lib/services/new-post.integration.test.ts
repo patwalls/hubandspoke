@@ -7,9 +7,11 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clipIdeas, productionItems } from "@/lib/db/schema";
+import { createFormatTemplateFromPreset } from "@/lib/services/design-editor/format-template";
 import {
   createTestFormat,
   createTestFormatChannel,
+  createTestMedia,
   createTestProductionItem,
   createTestTranscript,
   getTestAccountId,
@@ -62,6 +64,92 @@ describe("createNewPost", () => {
     const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
     expect(item).toMatchObject({ postType: "linkedin", format: format.name, status: "Assigned", pillarContentItemId: p.id, angle: "Lead with the SEO playbook", createdVia: "new-menu", accountId });
     expect(enqueue).toHaveBeenCalledWith("draft-algorithm-run", { productionItemId: made.productionItemId }, expect.anything());
+  });
+
+  it("a Facebook post: lists the brand's Facebook formats and lands on its page with a draft queued", async () => {
+    const accountId = await getTestAccountId();
+    const format = await createTestFormat();
+    await createTestFormatChannel({ formatId: format.id, accountId, postType: "facebook_post" });
+    expect((await listNewPostFormats("starter-story", "facebook_post", flags)).find((f) => f.id === format.id)?.editor).toBe("post");
+
+    const p = await pillar({ video: false });
+    const made = await createNewPost({ kind: "facebook_post", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags });
+    madeItems.push(made.productionItemId);
+
+    expect(made.editor).toBe("post");
+    const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
+    expect(item).toMatchObject({ postType: "facebook_post", format: format.name, createdVia: "new-menu", accountId });
+    expect(enqueue).toHaveBeenCalledWith("draft-algorithm-run", { productionItemId: made.productionItemId }, expect.anything());
+  });
+
+  // Facebook posts are cross-posts that keep their X / Instagram format —
+  // no format has a Facebook channel — so a Facebook post offers those
+  // formats and opens in the editor their own posts use.
+  describe("a Facebook post of a format that's cross-posted to Facebook", () => {
+    async function crossPostedFormat(channelPostType: "instagram_post" | "x" | "instagram_reel", opts: { instructions?: string } = {}) {
+      const accountId = await getTestAccountId();
+      const format = await createTestFormat(opts);
+      await createTestFormatChannel({ formatId: format.id, accountId, postType: channelPostType });
+      await createTestProductionItem({ format: format.name, postType: "facebook_post", status: "Published", accountId });
+      return { format, accountId };
+    }
+
+    it("an Instagram design format: listed, opens in the design editor as a Facebook post, apart from its Instagram design", async () => {
+      const { format, accountId } = await crossPostedFormat("instagram_post");
+      await createFormatTemplateFromPreset(format.id, "tmz");
+      expect((await listNewPostFormats("starter-story", "facebook_post", flags)).find((f) => f.id === format.id)?.editor).toBe("design");
+
+      const p = await pillar({ video: false });
+      const ig = await createNewPost({ kind: "instagram_post", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags });
+      madeItems.push(ig.productionItemId);
+      const fb = await createNewPost({ kind: "facebook_post", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags });
+      madeItems.push(fb.productionItemId);
+
+      expect(fb.editor).toBe("design");
+      expect(fb.productionItemId).not.toBe(ig.productionItemId);
+      const [item] = await db.select().from(productionItems).where(eq(productionItems.id, fb.productionItemId));
+      expect(item).toMatchObject({ postType: "facebook_post", format: format.name, accountId, createdVia: "design-editor" });
+      const again = await createNewPost({ kind: "facebook_post", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags });
+      expect(again.productionItemId).toBe(fb.productionItemId);
+    });
+
+    it("an X video format: opens in the clip editor as a Facebook post", async () => {
+      const { format } = await crossPostedFormat("x");
+      for (let i = 0; i < 3; i++) {
+        const past = await createTestProductionItem({ format: format.name, status: "Published", postType: "x" });
+        await createTestMedia({ productionItemId: past.id });
+      }
+      expect((await listNewPostFormats("starter-story", "facebook_post", flags)).find((f) => f.id === format.id)?.editor).toBe("clip");
+
+      const p = await pillar({ video: true });
+      const pick: typeof pickPostClip = async () => ({ kind: "clip", pick: { startSec: 0, endSec: 34.8, hook: "He built 17 apps", angle: "Intro", rationale: "r", source: "llm" } });
+      const made = await createNewPost({ kind: "facebook_post", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags, pick });
+      madeItems.push(made.productionItemId);
+      expect(made.editor).toBe("clip");
+      const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
+      expect(item.postType).toBe("facebook_post");
+      expect(item.sourceClipIdeaId).toBeTruthy();
+    });
+
+    it("a reel format: a cut, made as a Facebook post", async () => {
+      const { format } = await crossPostedFormat("instagram_reel");
+      expect((await listNewPostFormats("starter-story", "facebook_post", flags)).find((f) => f.id === format.id)?.editor).toBe("clip");
+
+      const p = await pillar({ video: true });
+      const pick: typeof pickPostClip = async () => ({ kind: "clip", pick: { startSec: 40, endSec: 74.8, hook: "SEO got him 1,000 users", angle: "a", rationale: "r", source: "llm" } });
+      const made = await createNewPost({ kind: "facebook_post", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags, pick });
+      madeItems.push(made.productionItemId);
+      expect(made.editor).toBe("clip");
+      const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
+      expect(item).toMatchObject({ postType: "facebook_post", format: format.name });
+    });
+
+    it("a format never cross-posted to Facebook isn't offered", async () => {
+      const accountId = await getTestAccountId();
+      const format = await createTestFormat();
+      await createTestFormatChannel({ formatId: format.id, accountId, postType: "x" });
+      expect((await listNewPostFormats("starter-story", "facebook_post", flags)).some((f) => f.id === format.id)).toBe(false);
+    });
   });
 
   it("a YouTube community post works with no format at all", async () => {

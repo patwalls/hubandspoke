@@ -104,7 +104,7 @@ export function rangeFromLines(segments: PostClipSegment[], visible: number, fir
  *  the New menu — the strongest self-contained moment, hook burned in. */
 export type PostClipDestination = "x" | "short";
 
-const SYSTEM_PROMPT = `You pick the part of a long YouTube video that goes out as the VIDEO in a post on X (Twitter).
+const SYSTEM_PROMPT = `You pick the part of a long YouTube video that goes out as the VIDEO in a feed post on X (Twitter) or Facebook.
 
 You get the post format's instructions (its "Skill", written by the team for a human editor) and the video's transcript as numbered lines with timestamps. Find the stretch of the video the Skill says to use and answer with the first and last line numbers of it.
 

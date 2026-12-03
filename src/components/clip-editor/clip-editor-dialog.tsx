@@ -273,8 +273,8 @@ function EditorWorkspace({
     initial: session.supportingMoments ?? [],
     pending: session.stitchPending ?? false,
   });
-  // X posts lead with the copy; everywhere else the cut comes first.
-  const postFirst = session.post?.postType === "x";
+  // X / Facebook feed posts lead with the copy; everywhere else the cut comes first.
+  const postFirst = session.post?.postType === "x" || session.post?.postType === "facebook_post";
   const [tab, setTab] = useState<"clip" | "post">(postFirst ? "post" : "clip");
   const [postDrafting, setPostDrafting] = useState(session.post?.state === "drafting");
 
