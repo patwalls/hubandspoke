@@ -18,10 +18,13 @@ import { BrandAvatar } from "@/components/ui/brand-avatar";
 import { PLATFORM_META, POST_TYPE_SHORT_LABEL, toPlatform } from "@/lib/platforms";
 import type { PostType } from "@/lib/platform-field-schemas";
 import { cn } from "@/lib/utils";
-import { capSeries, inProgressIndex } from "@/lib/period-chart";
+import { capSeries, inProgressIndex, openDayIndices } from "@/lib/period-chart";
+import { formatDateRange } from "@/lib/report-compare";
 import {
+  CompareSummary,
   PeriodChart,
   formatPeriodRange,
+  type ChartCompare,
   type ChartSeries,
   type ChartView,
 } from "./period-chart";
@@ -96,6 +99,75 @@ function buildContentUrl(
 
 type MetricKey = "production" | "views" | "clicks" | "leads" | "viewsPerPost";
 
+/** What each metric's headline number counts. */
+const METRIC_UNIT: Record<MetricKey, string> = {
+  production: "posts",
+  views: "views",
+  clicks: "clicks",
+  leads: "leads",
+  viewsPerPost: "views per post",
+};
+
+/** The same report over an earlier date range, for "Compare to". Its rows
+ *  are matched to this table's by group (platform / account / …), not by
+ *  row label: a label can differ between two ranges. */
+export interface PeriodTableCompare {
+  periods: Period[];
+  metrics: Record<string, MetricData>;
+  rowMeta?: Record<string, PrimaryRowMeta>;
+  /** In words: "previous 13 weeks". */
+  name: string;
+}
+
+/** The group a row belongs to under a Group by, or null (→ its own row). */
+function groupKeyOf(meta: PrimaryRowMeta, groupBy: GroupDim): string | null {
+  switch (groupBy) {
+    case "brand":
+      return meta.brandSlug;
+    case "account":
+      return meta.accountId;
+    case "postType":
+      return meta.postType;
+    case "platform":
+    default:
+      return meta.platform;
+  }
+}
+
+type Metrics = Record<string, MetricData>;
+
+/** One period's value for a set of rows. Views per post is a weighted
+ *  average via the underlying production / views sums, so it stays
+ *  meaningful across rows. */
+function sumPeriod(m: Metrics, rows: string[], periodLabel: string, which: MetricKey): number {
+  if (which === "viewsPerPost") {
+    let prod = 0;
+    let views = 0;
+    for (const r of rows) {
+      prod += m["production"]?.[r]?.[periodLabel] || 0;
+      views += m["views"]?.[r]?.[periodLabel] || 0;
+    }
+    return prod > 0 ? Math.round(views / prod) : 0;
+  }
+  return rows.reduce((sum, r) => sum + (m[which]?.[r]?.[periodLabel] || 0), 0);
+}
+
+/** The whole range's value for a set of rows (same averaging rule). */
+function sumRange(m: Metrics, rows: string[], which: MetricKey): number {
+  const all = (data: MetricData | undefined, r: string) =>
+    Object.values(data?.[r] || {}).reduce((a, b) => a + b, 0);
+  if (which === "viewsPerPost") {
+    let prod = 0;
+    let views = 0;
+    for (const r of rows) {
+      prod += all(m["production"], r);
+      views += all(m["views"], r);
+    }
+    return prod > 0 ? Math.round(views / prod) : 0;
+  }
+  return rows.reduce((sum, r) => sum + all(m[which], r), 0);
+}
+
 interface PeriodTableProps {
   title: string;
   description: string;
@@ -114,6 +186,12 @@ interface PeriodTableProps {
   /** Dimension to bucket the primary rows by. Defaults to "platform" when
    *  `rowMeta` is present but no explicit value is passed. */
   groupBy?: GroupDim;
+  /** The comparison range, once loaded. Charts draw it dotted and every
+   *  view's headline says the change against it. */
+  compare?: PeriodTableCompare | null;
+  /** Why `compare` is missing: not picked ("off"), on its way, or failed.
+   *  Leave unset on cards that don't offer a comparison (no headline). */
+  compareStatus?: "ready" | "loading" | "failed" | "off";
 }
 
 /** How the primary breakdown table buckets its per-(account, post_type) rows
@@ -132,16 +210,8 @@ function postTypeGroupLabel(meta: PrimaryRowMeta): string {
   return short ? `${platformLabel} ${short}` : platformLabel;
 }
 
-function formatValue(value: number, metricKey: MetricKey): string {
-  if (value === 0) return "-";
-  if (
-    metricKey === "views" ||
-    metricKey === "viewsPerPost" ||
-    metricKey === "clicks"
-  ) {
-    return value.toLocaleString();
-  }
-  return value.toString();
+function formatValue(value: number): string {
+  return value === 0 ? "-" : value.toLocaleString();
 }
 
 export function PeriodTable({
@@ -154,6 +224,8 @@ export function PeriodTable({
   filterKey = "platform",
   rowMeta,
   groupBy = "platform",
+  compare = null,
+  compareStatus,
 }: PeriodTableProps) {
   const [activeTab, setActiveTab] = useState<MetricKey>(tabs[0].key);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
@@ -191,19 +263,7 @@ export function PeriodTable({
   // "Misc" bucket rendered flat at the bottom.
   const groups = useMemo(() => {
     if (!rowMeta) return null;
-    const groupKeyFor = (meta: PrimaryRowMeta): string | null => {
-      switch (groupBy) {
-        case "brand":
-          return meta.brandSlug;
-        case "account":
-          return meta.accountId;
-        case "postType":
-          return meta.postType;
-        case "platform":
-        default:
-          return meta.platform;
-      }
-    };
+    const groupKeyFor = (meta: PrimaryRowMeta) => groupKeyOf(meta, groupBy);
     const labelFor = (meta: PrimaryRowMeta): string => {
       switch (groupBy) {
         case "brand":
@@ -256,49 +316,11 @@ export function PeriodTable({
     }
   });
 
-  // Platform-level aggregation for grouped render. Sum the children's
-  // per-period values; viewsPerPost is a weighted average via the
-  // underlying production/views sums so it stays meaningful.
-  const sumPeriodForRows = (
-    childRows: string[],
-    periodLabel: string,
-    which: MetricKey,
-  ): number => {
-    if (which === "viewsPerPost") {
-      let prod = 0;
-      let views = 0;
-      for (const r of childRows) {
-        prod += metrics["production"]?.[r]?.[periodLabel] || 0;
-        views += metrics["views"]?.[r]?.[periodLabel] || 0;
-      }
-      return prod > 0 ? Math.round(views / prod) : 0;
-    }
-    return childRows.reduce(
-      (sum, r) => sum + ((metrics[which] || {})[r]?.[periodLabel] || 0),
-      0,
-    );
-  };
-  const sumRangeForRows = (
-    childRows: string[],
-    which: MetricKey,
-  ): number => {
-    if (which === "viewsPerPost") {
-      let prod = 0;
-      let views = 0;
-      for (const r of childRows) {
-        prod += Object.values(metrics["production"]?.[r] || {}).reduce(
-          (a, b) => a + b,
-          0,
-        );
-        views += Object.values(metrics["views"]?.[r] || {}).reduce(
-          (a, b) => a + b,
-          0,
-        );
-      }
-      return prod > 0 ? Math.round(views / prod) : 0;
-    }
-    return childRows.reduce((sum, r) => sum + (rowTotals[r] || 0), 0);
-  };
+  // Group-level aggregation for the grouped render and the charts.
+  const sumPeriodForRows = (childRows: string[], periodLabel: string, which: MetricKey) =>
+    sumPeriod(metrics, childRows, periodLabel, which);
+  const sumRangeForRows = (childRows: string[], which: MetricKey) =>
+    sumRange(metrics, childRows, which);
 
   const periodTotals: Record<string, number> = {};
   periods.forEach((p) => {
@@ -380,7 +402,7 @@ export function PeriodTable({
       </td>
       {periods.map((p) => {
         const value = data[row]?.[p.label] || 0;
-        const display = formatValue(value, activeTab);
+        const display = formatValue(value);
         const meta = rowMeta?.[row];
         const filter: CellFilter = meta
           ? { kind: "account", accountId: meta.accountId, postType: meta.postType }
@@ -398,7 +420,7 @@ export function PeriodTable({
       })}
       <td className="px-3 py-2 text-center font-semibold text-foreground bg-accent/30 tabular-nums">
         {cellContent(
-          formatValue(rowTotals[row], activeTab),
+          formatValue(rowTotals[row]),
           rowTotals[row],
           rowMeta?.[row]
             ? {
@@ -499,7 +521,7 @@ export function PeriodTable({
                 v === 0 ? "text-border" : "text-foreground"
               }`}
             >
-              {cellContent(formatValue(v, activeTab), v, filter, p.start, p.end)}
+              {cellContent(formatValue(v), v, filter, p.start, p.end)}
             </td>
           );
         })}
@@ -508,7 +530,7 @@ export function PeriodTable({
           className="px-3 py-2 text-center font-semibold text-foreground bg-accent/40 tabular-nums"
         >
           {cellContent(
-            formatValue(rangeTotal, activeTab),
+            formatValue(rangeTotal),
             rangeTotal,
             filter,
             rangeStart,
@@ -525,19 +547,78 @@ export function PeriodTable({
 
   const noun = rowMeta ? GROUP_NOUN[groupBy] : filterKey;
 
+  // The comparison range's rows, bucketed the way this table's series are
+  // keyed: by group when grouping, else by row label.
+  const compareRows = useMemo(() => {
+    if (!compare) return null;
+    const byKey = new Map<string, string[]>();
+    const all = Object.keys(compare.metrics["production"] ?? {});
+    for (const row of all) {
+      const meta = rowMeta ? compare.rowMeta?.[row] : undefined;
+      const key = (meta && groupKeyOf(meta, groupBy)) || row;
+      byKey.set(key, [...(byKey.get(key) ?? []), row]);
+    }
+    return { byKey, all };
+  }, [compare, rowMeta, groupBy]);
+  // Daily view: days that aren't over yet stay out of the change, on both
+  // sides (openDayIndices). Not for views per post: an average can't have a
+  // day subtracted from it, and a short day doesn't drag it down anyway.
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const openDays = useMemo(
+    () => (activeTab === "viewsPerPost" ? [] : openDayIndices(periods, todayKey)),
+    [activeTab, periods, todayKey],
+  );
+  const compareFor = (keys: string[] | null, values: number[], total: number) => {
+    if (!compare || !compareRows) return undefined;
+    const childRows = keys ? keys.flatMap((k) => compareRows.byKey.get(k) ?? []) : compareRows.all;
+    const before = compare.periods.map((p) => sumPeriod(compare.metrics, childRows, p.label, activeTab));
+    const beforeTotal = sumRange(compare.metrics, childRows, activeTab);
+    const drop = (xs: number[]) => openDays.reduce((sum, i) => sum + (xs[i] ?? 0), 0);
+    return {
+      values: before,
+      total: beforeTotal,
+      basis: openDays.length
+        ? { now: total - drop(values), before: beforeTotal - drop(before) }
+        : undefined,
+    };
+  };
+  const compareTotal = compareFor(
+    null,
+    periods.map((p) => periodTotals[p.label] ?? 0),
+    grandTotal,
+  );
+  const completeDays = periods.length - openDays.length;
+  const chartCompare: ChartCompare | null =
+    compare && compare.periods.length > 0
+      ? {
+          periods: compare.periods,
+          name: compare.name,
+          basisNote: openDays.length
+            ? `in the matching ${completeDays === 1 ? "day" : `${completeDays} days`}, leaving today out because it isn't over`
+            : undefined,
+          range: formatDateRange(
+            compare.periods[0].start,
+            compare.periods[compare.periods.length - 1].end,
+          ),
+        }
+      : null;
+
   // Chart series = the table's parent rows (or flat rows), with the same
   // per-period sums the table shows. Built only when a chart is on screen.
   const chart = (() => {
     if (effectiveView === "table") return null;
-    type Base = Omit<ChartSeries, "color"> & { rows: string[] };
-    const withValues = (key: string, label: string, childRows: string[], icon?: ReactNode): Base => ({
-      key,
-      label,
-      icon,
-      rows: childRows,
-      values: periods.map((p) => sumPeriodForRows(childRows, p.label, activeTab)),
-      total: sumRangeForRows(childRows, activeTab),
-    });
+    type Base = Omit<ChartSeries, "color"> & { rows: string[]; keys: string[] };
+    const withValues = (
+      key: string,
+      label: string,
+      childRows: string[],
+      icon?: ReactNode,
+      keys: string[] = [key],
+    ): Base => {
+      const values = periods.map((p) => sumPeriodForRows(childRows, p.label, activeTab));
+      const total = sumRangeForRows(childRows, activeTab);
+      return { key, label, icon, rows: childRows, keys, values, total, compare: compareFor(keys, values, total) };
+    };
     const base: Base[] = (
       groups
         ? [
@@ -545,13 +626,21 @@ export function PeriodTable({
             ...groups.misc.map((r) => withValues(r, r, [r])),
           ]
         : rows.map((r) => withValues(r, r, [r]))
-    ).filter((s) => s.total > 0 || s.values.some((v) => v > 0));
+      // A series that went quiet still shows while the comparison range
+      // had something: "down 100%" is worth seeing.
+    ).filter((s) => s.total > 0 || s.values.some((v) => v > 0) || (s.compare?.total ?? 0) > 0);
 
     const series: ChartSeries[] =
       effectiveView === "multiples"
         ? base.map((s) => ({ ...s, color: "var(--viz-1)" }))
         : capSeries(base, (rest) =>
-            withValues("__other", `Other (${rest.length})`, rest.flatMap((s) => s.rows)),
+            withValues(
+              "__other",
+              `Other (${rest.length})`,
+              rest.flatMap((s) => s.rows),
+              undefined,
+              rest.flatMap((s) => s.keys),
+            ),
           ).map((s, i) => ({
             ...s,
             color: s.key === "__other" ? "var(--viz-other)" : `var(--viz-${i + 1})`,
@@ -568,6 +657,7 @@ export function PeriodTable({
         values: periods.map((p) => periodTotals[p.label] ?? 0),
         total: grandTotal,
         color: "var(--foreground)",
+        compare: compareTotal,
       },
     };
   })();
@@ -639,6 +729,23 @@ export function PeriodTable({
         ))}
       </div>
 
+      {compareStatus && periods.length > 0 && (
+        <CompareSummary
+          total={grandTotal}
+          unit={METRIC_UNIT[activeTab]}
+          range={formatDateRange(rangeStart, rangeEnd)}
+          compare={chartCompare}
+          compareTotal={compareTotal}
+          status={compareStatus}
+          note={
+            activeTab === "views" || activeTab === "viewsPerPost"
+              ? "Views count each post's total to date, so the newest posts are still climbing."
+              : undefined
+          }
+          formatValue={formatValue}
+        />
+      )}
+
       {chart ? (
         <PeriodChart
           view={effectiveView as ChartView}
@@ -647,7 +754,8 @@ export function PeriodTable({
           partialIndex={chart.partialIndex}
           periodTotals={chart.periodTotals}
           totalSeries={chart.totalSeries}
-          formatValue={(v) => formatValue(v, activeTab)}
+          compare={chartCompare}
+          formatValue={formatValue}
         />
       ) : (
       <div className="overflow-x-auto">
@@ -701,7 +809,7 @@ export function PeriodTable({
                     </td>
                     {periods.map((p) => {
                       const value = data[row]?.[p.label] || 0;
-                      const display = formatValue(value, activeTab);
+                      const display = formatValue(value);
                       return (
                         <td
                           key={p.label}
@@ -715,7 +823,7 @@ export function PeriodTable({
                     })}
                     <td className="px-3 py-2 text-center font-semibold text-foreground bg-accent/30 tabular-nums">
                       {cellContent(
-                        formatValue(rowTotals[row], activeTab),
+                        formatValue(rowTotals[row]),
                         rowTotals[row],
                         flatFilter,
                         rangeStart,
@@ -737,13 +845,13 @@ export function PeriodTable({
                     key={p.label}
                     className="px-2 py-2 text-center text-foreground tabular-nums"
                   >
-                    {cellContent(formatValue(v, activeTab), v, null, p.start, p.end)}
+                    {cellContent(formatValue(v), v, null, p.start, p.end)}
                   </td>
                 );
               })}
               <td className="px-3 py-2 text-center text-foreground bg-accent tabular-nums">
                 {cellContent(
-                  formatValue(grandTotal, activeTab),
+                  formatValue(grandTotal),
                   grandTotal,
                   null,
                   rangeStart,

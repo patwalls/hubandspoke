@@ -358,6 +358,11 @@ interface ReportParams {
    *  items, and shipping them made a YTD /all request OOM the web dyno
    *  (R15 + H12, 2026-10-20). The Content tab still asks for items. */
   includeItems?: boolean;
+  /** false = skip what only the "this week" tiles read (week-over-week,
+   *  this week's totals, the proven summary). The dashboard's "Compare to"
+   *  request is a second report over an earlier range and wants only the
+   *  per-period numbers. */
+  includeTiles?: boolean;
 }
 
 // Report rows skip the fat text columns at the DB — they're stripped from
@@ -608,6 +613,7 @@ export async function getContentReport(
     provenOnly,
     origin,
     includeItems = true,
+    includeTiles = true,
   } = params;
 
   const { weeklyGoal, weeklyViewsGoal, weekStartDay } = await getBrandSettings(brand);
@@ -653,7 +659,7 @@ export async function getContentReport(
   // should not flicker as the user scrubs date ranges. For `brand="all"`
   // we skip the per-brand computation; the cross-brand view doesn't show
   // a proven tile.
-  const provenByName = brand === "all"
+  const provenByName = brand === "all" || (!includeTiles && !provenOnly)
     ? null
     : await computeProvenStatusForBrand(brand);
   const provenSummary = provenByName
@@ -1012,10 +1018,9 @@ export async function getContentReport(
   // behind last week?" tile). Fire in parallel with the rest of the
   // page; latency is dominated by the LATERAL snapshot join, ~few hundred
   // ms at typical scale.
-  const weekOverWeek = await getWeekOverWeekComparison({
-    brand,
-    weekStartsOn: weekStartDay,
-  });
+  const weekOverWeek = includeTiles
+    ? await getWeekOverWeekComparison({ brand, weekStartsOn: weekStartDay })
+    : undefined;
 
   // "This week" tiles: the current week under the page's filters, whatever
   // the date range or granularity (summing the table's last column made the
@@ -1024,18 +1029,20 @@ export async function getContentReport(
     startOfWeek(new Date(), { weekStartsOn: weekStartDay as WeekStartsOn }),
     "yyyy-MM-dd"
   );
-  const [thisWeekRow] = await db
-    .select({
-      production: sql<number>`count(*)::int`,
-      views: sql<number>`coalesce(sum(${productionItems.views}), 0)::bigint`,
-    })
-    .from(productionItems)
-    .leftJoin(accounts, eq(accounts.id, productionItems.accountId))
-    .where(and(...conditions, gte(productionItems.publishedDate, thisWeekStart)));
-  const thisWeek = {
-    production: Number(thisWeekRow?.production ?? 0),
-    views: Number(thisWeekRow?.views ?? 0),
-  };
+  const thisWeek = includeTiles ? await (async () => {
+    const [thisWeekRow] = await db
+      .select({
+        production: sql<number>`count(*)::int`,
+        views: sql<number>`coalesce(sum(${productionItems.views}), 0)::bigint`,
+      })
+      .from(productionItems)
+      .leftJoin(accounts, eq(accounts.id, productionItems.accountId))
+      .where(and(...conditions, gte(productionItems.publishedDate, thisWeekStart)));
+    return {
+      production: Number(thisWeekRow?.production ?? 0),
+      views: Number(thisWeekRow?.views ?? 0),
+    };
+  })() : undefined;
 
   return {
     periods,

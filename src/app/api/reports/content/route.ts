@@ -30,6 +30,9 @@ export async function GET(request: NextRequest) {
   // The dashboard passes items=0 (aggregates only); the Content tab
   // omits it and gets the item list.
   const includeItems = searchParams.get("items") !== "0";
+  // The dashboard's "Compare to" request passes tiles=0: an earlier range's
+  // per-period numbers, without the "this week" tile queries.
+  const includeTiles = searchParams.get("tiles") !== "0";
 
   // Clamp the date range to prevent OOM from unbounded queries.
   const maxDays = Math.min(
@@ -56,6 +59,7 @@ export async function GET(request: NextRequest) {
     provenOnly: searchParams.get("provenOnly") === "1",
     origin: searchParams.get("origin") || "all",
     includeItems,
+    includeTiles,
   };
 
   try {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { capSeries, inProgressIndex, periodAxisLabel, periodTrend, SERIES_SLOTS } from "./period-chart";
+import { axisTicks, capSeries, inProgressIndex, openDayIndices, periodAxisLabel, SERIES_SLOTS } from "./period-chart";
 
 describe("inProgressIndex", () => {
   const periods = [
@@ -15,22 +15,17 @@ describe("inProgressIndex", () => {
   });
 });
 
-describe("periodTrend", () => {
-  it("ignores the in-progress period, so a partial week doesn't read as a drop", () => {
-    // Four steady weeks, then a half-finished one.
-    const t = periodTrend([10, 10, 10, 10, 3], 4);
-    expect(t).toEqual({ kind: "change", pct: 0, window: 2 });
+describe("openDayIndices", () => {
+  const days = (...ds: string[]) => ds.map((d) => ({ start: d, end: d }));
+  it("flags today and later on a daily view", () => {
+    expect(openDayIndices(days("2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"), "2026-12-03")).toEqual([2, 3]);
+    expect(openDayIndices(days("2026-11-30", "2026-12-01"), "2026-12-03")).toEqual([]);
   });
-  it("compares the last 4 complete periods to the 4 before", () => {
-    const t = periodTrend([10, 10, 10, 10, 15, 15, 15, 15], null);
-    expect(t).toEqual({ kind: "change", pct: 0.5, window: 4 });
+  it("leaves weeks and months alone (they are cut like-for-like instead)", () => {
+    expect(openDayIndices([{ start: "2026-11-29", end: "2026-12-03" }], "2026-12-03")).toEqual([]);
   });
-  it("calls a series that started from nothing new, not +Infinity%", () => {
-    expect(periodTrend([0, 0, 2, 4], null)).toEqual({ kind: "new", window: 2 });
-  });
-  it("says nothing with under two complete periods or no activity", () => {
-    expect(periodTrend([5, 2], 1)).toBeNull();
-    expect(periodTrend([0, 0, 0, 0], null)).toBeNull();
+  it("keeps everything when every day on screen is still open", () => {
+    expect(openDayIndices(days("2026-12-03", "2026-12-04"), "2026-12-03")).toEqual([]);
   });
 });
 
@@ -59,8 +54,44 @@ describe("periodAxisLabel", () => {
   it("shows a week's start date instead of its ordinal", () => {
     expect(periodAxisLabel({ label: "W37", start: "2026-10-19" })).toBe("Oct 19");
   });
-  it("leaves monthly and daily labels alone", () => {
-    expect(periodAxisLabel({ label: "Oct 2026", start: "2026-10-01" })).toBe("Oct 2026");
-    expect(periodAxisLabel({ label: "10/19", start: "2026-10-19" })).toBe("10/19");
+  it("names a day by its date, and leaves a month alone", () => {
+    expect(periodAxisLabel({ label: "Oct 2026", start: "2026-10-01", end: "2026-10-31" })).toBe("Oct 2026");
+    expect(periodAxisLabel({ label: "10/19", start: "2026-10-19", end: "2026-10-19" })).toBe("Oct 19");
+  });
+});
+
+describe("axisTicks", () => {
+  const weeks = (first: string, n: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const d = new Date(first + "T00:00:00");
+      d.setDate(d.getDate() + 7 * i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      return { label: `W${i + 1}`, start: iso, end: iso };
+    });
+
+  it("always marks the first and last period, with the year on the first", () => {
+    const ticks = axisTicks(weeks("2026-09-06", 13), 3);
+    expect(ticks).toEqual([
+      { label: "W1", text: "Sep 6, 2026" },
+      { label: "W7", text: "Oct 18" },
+      { label: "W13", text: "Nov 29" },
+    ]);
+  });
+  it("says the year again when the range crosses into a new one", () => {
+    const ticks = axisTicks(weeks("2026-12-06", 9), 3);
+    expect(ticks.map((t) => t.text)).toEqual(["Dec 6, 2026", "Jan 3, 2027", "Jan 31"]);
+  });
+  it("never repeats a period on a short range", () => {
+    expect(axisTicks(weeks("2026-09-06", 2), 6).map((t) => t.label)).toEqual(["W1", "W2"]);
+    expect(axisTicks(weeks("2026-09-06", 1), 6)).toHaveLength(1);
+    expect(axisTicks([], 6)).toEqual([]);
+  });
+  it("prints months as months", () => {
+    const months = [
+      { label: "Nov 2026", start: "2026-11-01", end: "2026-11-30" },
+      { label: "Dec 2026", start: "2026-12-01", end: "2026-12-31" },
+      { label: "Jan 2027", start: "2027-01-01", end: "2027-01-31" },
+    ];
+    expect(axisTicks(months, 3).map((t) => t.text)).toEqual(["Nov 2026", "Dec", "Jan 2027"]);
   });
 });

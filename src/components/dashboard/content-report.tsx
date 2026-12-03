@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useToday } from "@/lib/hooks/use-today";
 import { format, subDays } from "date-fns";
 import {
+  ComparePill,
   FilterPills,
   activePresetValue,
   resolvePreset,
@@ -22,6 +23,7 @@ import { useRememberListUrl } from "@/lib/hooks/use-remember-list-url";
 import { useSearchParams } from "next/navigation";
 import { trackUsage } from "@/lib/usage/track";
 import { dashboardFilterMarks } from "@/lib/usage/dashboard-filter-marks";
+import { compareName, compareRange, formatDateRange, parseCompare } from "@/lib/report-compare";
 import {
   VIEW_HABITS_STORAGE_KEY,
   habitsToRestore,
@@ -108,6 +110,8 @@ export function ContentReport({ brand }: { brand: string }) {
     endDate: { default: defaultEnd },
     viewType: { default: "weekly" },
     groupBy: { default: isAll ? "brand" : "platform" },
+    // "previous" | "year" | "off" | a yyyy-MM-dd custom start (report-compare.ts).
+    compare: { default: "previous" },
   });
   const {
     platform: selectedPlatformKey,
@@ -122,6 +126,7 @@ export function ContentReport({ brand }: { brand: string }) {
     endDate,
     viewType,
     groupBy: groupByRaw,
+    compare: compareRaw,
   } = filters.values;
   const provenOnly = provenOnlyFlag === "1";
   // "Brand" grouping only makes sense across brands; on a single-brand page,
@@ -231,6 +236,26 @@ export function ContentReport({ brand }: { brand: string }) {
 
   // Filter changes fire overlapping requests; only the newest one may land,
   // so a slow wide-range response can't overwrite a newer, narrower one.
+  // Everything a report request carries except its date range — shared by
+  // the report on screen and its "Compare to" twin, so they can't drift.
+  const scopeParams = useMemo(
+    () => ({
+      brand,
+      viewType,
+      platformKey: selectedPlatformKey,
+      accountId: selectedAccountId,
+      postType: selectedPostType,
+      channels: selectedChannels,
+      format: selectedFormat,
+      source: selectedSource,
+      origin: selectedOrigin,
+      provenOnly: provenOnly ? "1" : "0",
+      // Aggregates only — the dashboard never renders the item list.
+      items: "0",
+    }),
+    [brand, viewType, selectedPlatformKey, selectedAccountId, selectedPostType, selectedChannels, selectedFormat, selectedSource, selectedOrigin, provenOnly],
+  );
+
   const requestSeq = useRef(0);
   const fetchReport = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -238,22 +263,7 @@ export function ContentReport({ brand }: { brand: string }) {
     setLoading(true);
     setFetchError(null);
     try {
-      const params = new URLSearchParams({
-        brand,
-        startDate,
-        endDate,
-        viewType,
-        platformKey: selectedPlatformKey,
-        accountId: selectedAccountId,
-        postType: selectedPostType,
-        channels: selectedChannels,
-        format: selectedFormat,
-        source: selectedSource,
-        origin: selectedOrigin,
-        provenOnly: provenOnly ? "1" : "0",
-        // Aggregates only — the dashboard never renders the item list.
-        items: "0",
-      });
+      const params = new URLSearchParams({ ...scopeParams, startDate, endDate });
       const res = await fetch(`/api/reports/content?${params}`);
       const text = await res.text();
       if (isStale()) return;
@@ -292,11 +302,100 @@ export function ContentReport({ brand }: { brand: string }) {
     } finally {
       if (!isStale()) setLoading(false);
     }
-  }, [brand, startDate, endDate, viewType, selectedPlatformKey, selectedAccountId, selectedPostType, selectedChannels, selectedFormat, selectedSource, selectedOrigin, provenOnly]);
+  }, [scopeParams, startDate, endDate]);
 
   useEffect(() => {
     fetchReport();
   }, [fetchReport]);
+
+  // Compare to: the same report over an earlier range, fetched once the
+  // report on screen has landed (its range comes from that report's own
+  // periods — report-compare.ts). Kept with the report + range it belongs
+  // to, so a stale comparison never sits under fresh numbers.
+  const compareSpec = useMemo(() => parseCompare(compareRaw), [compareRaw]);
+  const compareWindowFor = useCallback(
+    (spec: ReturnType<typeof parseCompare>) =>
+      data ? compareRange(data.periods, startDate, viewType, spec, data.weekStartDay) : null,
+    [data, startDate, viewType],
+  );
+  const compareWindow = useMemo(() => compareWindowFor(compareSpec), [compareWindowFor, compareSpec]);
+  const compareStart = compareWindow?.startDate ?? null;
+  const compareEnd = compareWindow?.endDate ?? null;
+  const [compareResult, setCompareResult] = useState<{
+    report: HydratedContentReportData;
+    range: string;
+    data: ContentReportData | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!data || loading || !compareStart || !compareEnd) return;
+    const range = `${compareStart}|${compareEnd}`;
+    let cancelled = false;
+    (async () => {
+      let json: ContentReportData | null = null;
+      try {
+        const params = new URLSearchParams({
+          ...scopeParams,
+          startDate: compareStart,
+          endDate: compareEnd,
+          tiles: "0",
+        });
+        const res = await fetch(`/api/reports/content?${params}`);
+        const body = res.ok ? await res.json() : null;
+        if (body?.byPlatform && Array.isArray(body.periods)) json = body as ContentReportData;
+      } catch {
+        // Falls through as a failed comparison; the report itself is fine.
+      }
+      if (!cancelled) setCompareResult({ report: data, range, data: json });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data, loading, compareStart, compareEnd, scopeParams]);
+
+  const compareSettled =
+    compareResult &&
+    compareResult.report === data &&
+    compareResult.range === `${compareStart}|${compareEnd}`
+      ? compareResult
+      : null;
+  const compareStatus: "ready" | "loading" | "failed" | "off" =
+    compareSpec.mode === "off" || !compareWindow
+      ? "off"
+      : !compareSettled
+        ? "loading"
+        : compareSettled.data
+          ? "ready"
+          : "failed";
+  const compare =
+    data && compareSettled?.data
+      ? {
+          periods: compareSettled.data.periods,
+          metrics: compareSettled.data.byPlatform,
+          rowMeta: compareSettled.data.primaryRowMeta,
+          name: compareName(compareSpec, viewType, data.periods.length),
+        }
+      : null;
+
+  const hintFor = (mode: "previous" | "year") => {
+    const w = compareWindowFor({ mode });
+    return w ? formatDateRange(w.startDate, w.endDate) : undefined;
+  };
+  const comparePill = (
+    <ComparePill
+      value={compareRaw}
+      onChange={(v) => filters.set("compare", v)}
+      customHint={
+        compareSpec.mode === "custom" && compareWindow
+          ? formatDateRange(compareWindow.startDate, compareWindow.endDate)
+          : undefined
+      }
+      options={[
+        { value: "previous", label: "Previous period", hint: hintFor("previous") },
+        { value: "year", label: "Same period last year", hint: hintFor("year") },
+        { value: "off", label: "No comparison" },
+      ]}
+    />
+  );
 
   const currentPeriodLabel = data?.periods?.length
     ? data.periods[data.periods.length - 1]?.label
@@ -375,6 +474,7 @@ export function ContentReport({ brand }: { brand: string }) {
         onSourceChange={(v) => filters.set("source", v)}
         onOriginChange={(v) => filters.set("origin", v)}
         onProvenOnlyChange={(v) => filters.set("provenOnly", v ? "1" : "0")}
+        compareSlot={comparePill}
       />
 
       {/* Primary breakdown table — grouped by the selected dimension */}
@@ -462,6 +562,8 @@ export function ContentReport({ brand }: { brand: string }) {
             filterKey={data.showingFormats ? "format" : "platform"}
             rowMeta={data.showingFormats ? undefined : data.primaryRowMeta}
             groupBy={data.showingFormats ? undefined : groupBy}
+            compare={compare}
+            compareStatus={compareStatus}
           />
         </div>
       ) : !loading && !fetchError ? (

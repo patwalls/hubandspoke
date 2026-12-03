@@ -107,11 +107,13 @@ function DeltaBadge({
   titleParts.push(`${prior.toLocaleString()} prior wk at same point`);
   titleParts.push(`Δ ${diffSign}${diff.toLocaleString()}`);
   return (
-    <span
-      className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${palette}`}
-      title={titleParts.join(" · ")}
-    >
-      {display}
+    <span className="inline-flex items-center gap-1.5" title={titleParts.join(" · ")}>
+      <span
+        className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${palette}`}
+      >
+        {display}
+      </span>
+      <span className="text-[11px] text-muted-foreground">vs last week by now</span>
     </span>
   );
 }

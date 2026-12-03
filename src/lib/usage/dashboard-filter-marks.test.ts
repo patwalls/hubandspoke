@@ -46,6 +46,18 @@ describe("dashboardFilterMarks", () => {
   });
 });
 
+describe("compare marks", () => {
+  it("records the comparison picked, and never a custom date", () => {
+    const base = { compare: "previous" };
+    expect(dashboardFilterMarks(base, { compare: "year" })).toEqual(["dashboard:filter:compare:year"]);
+    expect(dashboardFilterMarks(base, { compare: "off" })).toEqual(["dashboard:filter:compare:off"]);
+    expect(dashboardFilterMarks(base, { compare: "2026-03-01" })).toEqual([
+      "dashboard:filter:compare:custom",
+    ]);
+    expect(dashboardFilterMarks(base, { compare: "previous" })).toEqual([]);
+  });
+});
+
 describe("rangeBucket", () => {
   it.each([
     ["2026-11-15", "2026-11-22", "7d"],

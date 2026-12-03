@@ -3,10 +3,52 @@
 
 import { format } from "date-fns";
 
-/** X-axis tick for a period. Weekly labels are ordinals (W1…W104), which
- *  say nothing on a long range — the axis shows the week's start date. */
-export function periodAxisLabel(p: { label: string; start: string }): string {
-  return /^W\d+$/.test(p.label) ? format(new Date(p.start + "T00:00:00"), "MMM d") : p.label;
+type PeriodLike = { label: string; start: string; end?: string };
+
+const day = (iso: string) => new Date(iso + "T00:00:00");
+const isWeek = (p: PeriodLike) => /^W\d+$/.test(p.label);
+const isDay = (p: PeriodLike) => !isWeek(p) && p.end !== undefined && p.start === p.end;
+
+/** A period's short name. Weekly labels are ordinals (W1…W104) and daily
+ *  ones are bare 10/19 — both become the date ("Oct 19", a week by its
+ *  first day). Monthly labels ("Oct 2026") already say it. */
+export function periodAxisLabel(p: PeriodLike): string {
+  return isWeek(p) || isDay(p) ? format(day(p.start), "MMM d") : p.label;
+}
+
+export interface AxisTick {
+  /** The period's `label` — the chart's x value. */
+  label: string;
+  /** What the axis prints there. */
+  text: string;
+}
+
+/**
+ * The x-axis ticks: at most `max`, evenly spread, always the first and the
+ * last period, so every chart says when it starts and ends. The first tick
+ * and any tick that crosses into a new year carry the year ("Sep 6, 2026",
+ * "Jan 3, 2027"); the rest stay short.
+ */
+export function axisTicks(periods: PeriodLike[], max: number): AxisTick[] {
+  const n = periods.length;
+  if (n === 0) return [];
+  const count = Math.max(1, Math.min(max, n));
+  const indices =
+    count === 1
+      ? [0]
+      : Array.from(new Set(Array.from({ length: count }, (_, k) => Math.round((k * (n - 1)) / (count - 1)))));
+  let lastYear: number | null = null;
+  return indices.map((i) => {
+    const p = periods[i];
+    const d = day(p.start);
+    const withYear = d.getFullYear() !== lastYear;
+    lastYear = d.getFullYear();
+    const monthly = !isWeek(p) && !isDay(p);
+    const text = monthly
+      ? format(d, withYear ? "MMM yyyy" : "MMM")
+      : format(d, withYear ? "MMM d, yyyy" : "MMM d");
+    return { label: p.label, text };
+  });
 }
 
 /** A period whose end date is today or later is still filling up — the
@@ -23,25 +65,18 @@ export function inProgressIndex(
   return p.start <= today && p.end >= today ? last : null;
 }
 
-export type Trend =
-  | { kind: "change"; pct: number; window: number }
-  | { kind: "new"; window: number }
-  | null;
-
-/** Average of the last `window` complete periods against the `window`
- *  before them (window = up to 4, shrinking for short ranges). The
- *  in-progress period is excluded. null when there isn't enough history to
- *  say anything, or nothing happened in either window. */
-export function periodTrend(values: number[], partialIndex: number | null): Trend {
-  const complete =
-    partialIndex === null ? values : values.filter((_, i) => i !== partialIndex);
-  const window = Math.min(4, Math.floor(complete.length / 2));
-  if (window < 1) return null;
-  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const recent = mean(complete.slice(-window));
-  const prior = mean(complete.slice(-2 * window, -window));
-  if (prior === 0) return recent > 0 ? { kind: "new", window } : null;
-  return { kind: "change", pct: (recent - prior) / prior, window };
+/**
+ * Daily view: the days that aren't over yet (today, and the UTC-tomorrow the
+ * default range reaches into). A day can't be cut like-for-like the way a
+ * still-filling week is cut at the same weekday, so "8 days ending this
+ * morning vs 8 full days" reads as a drop that isn't there: the change vs
+ * the comparison range leaves these days out on both sides. Empty on weekly
+ * and monthly views, and when every day on screen is open (the Today
+ * preset), where there would be nothing left to compare.
+ */
+export function openDayIndices(periods: { start: string; end: string }[], today: string): number[] {
+  const open = periods.flatMap((p, i) => (p.start === p.end && p.start >= today ? [i] : []));
+  return open.length === periods.length ? [] : open;
 }
 
 /** Number of categorical colour slots (--viz-1 … --viz-8). */

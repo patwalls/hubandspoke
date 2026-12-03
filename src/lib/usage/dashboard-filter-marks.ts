@@ -59,6 +59,11 @@ export function dashboardFilterMarks(
     if (prev[key] === next[key] || next[key] === undefined) continue;
     marks.push(`dashboard:filter:${key}:${next[key] === "all" ? "all" : "set"}`);
   }
+  // Compare to: previous / year / off, or a custom start date (never recorded).
+  if (prev.compare !== next.compare && next.compare !== undefined) {
+    const v = ["previous", "year", "off"].includes(next.compare) ? next.compare : "custom";
+    marks.push(`dashboard:filter:compare:${v}`);
+  }
   if (
     (prev.startDate !== next.startDate || prev.endDate !== next.endDate) &&
     next.startDate &&

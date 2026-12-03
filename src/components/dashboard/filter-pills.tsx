@@ -110,6 +110,8 @@ interface FilterPillsProps {
   onSourceChange: (v: string) => void;
   onProvenOnlyChange?: (v: boolean) => void;
   onOriginChange?: (v: string) => void;
+  /** Rendered right after the interval pill — the dashboard's Compare to. */
+  compareSlot?: React.ReactNode;
 }
 
 const PRESETS = [
@@ -372,6 +374,109 @@ export function DateRangePill({
               className="h-7 px-3 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90"
             >
               Apply
+            </button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * "Compare to": the earlier range the dashboard's charts are measured
+ * against. `value` is the URL param ("previous" | "year" | "off" | a
+ * `yyyy-MM-dd` custom start); each option's `hint` is the dates it means
+ * right now, so nobody has to work out what "previous period" covers.
+ */
+export function ComparePill({
+  value,
+  options,
+  customHint,
+  onChange,
+}: {
+  value: string;
+  options: { value: string; label: string; hint?: string }[];
+  /** Dates the current custom start covers, when one is set. */
+  customHint?: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const isCustom = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const [draft, setDraft] = useState(isCustom ? value : "");
+  const current = options.find((o) => o.value === value);
+  let customLabel = "Custom";
+  if (isCustom) {
+    try {
+      customLabel = `From ${format(parse(value, "yyyy-MM-dd", new Date()), "MMM d, yyyy")}`;
+    } catch {}
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setDraft(isCustom ? value : "");
+        setOpen(next);
+      }}
+    >
+      <PopoverTrigger className={PILL_TRIGGER_CLASSES}>
+        <PillContent label="Compare to" value={isCustom ? customLabel : (current?.label ?? value)} />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-2 gap-1">
+        <div className="flex flex-col gap-0.5">
+          {options.map((o) => {
+            const active = o.value === value;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent",
+                  active && "bg-accent",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className={cn("block text-foreground", active && "font-medium")}>{o.label}</span>
+                  {o.hint && (
+                    <span className="block text-xs tabular-nums text-muted-foreground">{o.hint}</span>
+                  )}
+                </span>
+                {active && <CheckIcon className="h-3.5 w-3.5 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="border-t border-border my-1" />
+        <div className="px-2.5 pb-1.5">
+          <label htmlFor="compare-custom-start" className="block text-sm text-foreground">
+            A range starting on
+          </label>
+          <p className="text-xs text-muted-foreground">
+            {isCustom && customHint ? customHint : "Same length as the dates on screen."}
+          </p>
+          <div className="mt-1.5 flex items-center gap-2">
+            <input
+              id="compare-custom-start"
+              type="date"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <button
+              type="button"
+              disabled={!draft}
+              onClick={() => {
+                onChange(draft);
+                setOpen(false);
+              }}
+              className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            >
+              Compare
             </button>
           </div>
         </div>
@@ -683,6 +788,7 @@ export function FilterPills({
   onSourceChange,
   onProvenOnlyChange,
   onOriginChange,
+  compareSlot,
 }: FilterPillsProps) {
   // Canonical platforms — fixed list that the `accounts.platform` column
   // takes values from. Mirrors PLATFORM_META ordering in src/lib/platforms.ts.
@@ -788,6 +894,7 @@ export function FilterPills({
       {showViewType && (
         <SelectPill value={viewType} options={INTERVALS} onChange={onViewTypeChange} />
       )}
+      {compareSlot}
       <MultiSelectPill
         label="Platform"
         allLabel="All platforms"

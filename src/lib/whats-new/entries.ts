@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-dashboard-compare-to",
+    shippedAt: "2026-12-03T16:20:00Z",
+    kind: "feature",
+    title: "The dashboard now says what it's comparing with",
+    body: "Every chart on the dashboard is measured against the previous period: the card says the total, whether it is up or down, and the exact dates on both sides, and a dotted line shows the earlier period. Use the new Compare to filter to switch to the same period last year, pick your own start date, or turn it off.",
+    href: "/[brand]",
+    screen: "dashboard:filter:compare:year",
+    audience: { usersOf: ["/[brand]", "/all"] },
+  },
+  {
     id: "2026-12-03-cross-post-needs-edit",
     shippedAt: "2026-12-03T15:44:00Z",
     kind: "feature",
