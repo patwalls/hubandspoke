@@ -71,3 +71,31 @@ export function usualEditorOf(recent: RecentCrossPost[]): string | null {
   }
   return editor;
 }
+
+// ── The target's usual "needs an edit" ──────────────────────────────────
+// The same Shorts get opened and moved Ready To Publish → Assigned within
+// minutes of every cross-post (cross-post-to-editor). When a target's last
+// USUAL_EDITOR_RUN cross-posts ALL went to an editor first, the picker turns
+// "Needs an edit" on for it as soon as it's ticked (one click turns it off).
+
+export interface RecentNeedsEdit {
+  /** The item's first status change, or null if it never changed status. */
+  firstChange: { from: string | null; to: string | null } | null;
+  /** Its status now. */
+  status: string | null;
+}
+
+/** Did this cross-post go to an editor before publishing? Created Assigned
+ *  ("Needs an edit" in the picker) and not moved yet, or its first move was
+ *  into or out of Assigned (moved there by hand, or handed in from there). */
+export function wentToEditorFirst(r: RecentNeedsEdit): boolean {
+  if (!r.firstChange) return r.status === "Assigned";
+  return r.firstChange.to === "Assigned" || r.firstChange.from === "Assigned";
+}
+
+/** True when the target's latest USUAL_EDITOR_RUN cross-posts (newest
+ *  first) all went to an editor first. */
+export function usuallyNeedsEdit(recent: RecentNeedsEdit[]): boolean {
+  if (recent.length < USUAL_EDITOR_RUN) return false;
+  return recent.slice(0, USUAL_EDITOR_RUN).every(wentToEditorFirst);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { usualEditorOf, usualTargetKeys, type TargetCommonalityRow } from "./cross-post-usual";
+import { usualEditorOf, usuallyNeedsEdit, usualTargetKeys, wentToEditorFirst, type TargetCommonalityRow } from "./cross-post-usual";
 
 const row = (accountId: string, postType: string, recentSources: number, recentTotal: number, count = recentSources): TargetCommonalityRow => ({
   accountId,
@@ -67,5 +67,36 @@ describe("usualEditorOf", () => {
   it("needs an editor and a known creator", () => {
     expect(usualEditorOf(Array.from({ length: 5 }, () => ({ editorUserId: null, creatorUserId: "curator" })))).toBeNull();
     expect(usualEditorOf(Array.from({ length: 5 }, () => ({ editorUserId: "shorts-editor", creatorUserId: null })))).toBeNull();
+  });
+});
+
+describe("usuallyNeedsEdit", () => {
+  const movedToEditor = { firstChange: { from: "Ready To Publish", to: "Assigned" }, status: "Published" };
+  const createdAssigned = { firstChange: null, status: "Assigned" };
+  const handedIn = { firstChange: { from: "Assigned", to: "Review" }, status: "Review" };
+  const straightOut = { firstChange: { from: "Ready To Publish", to: "Published" }, status: "Published" };
+  const untouched = { firstChange: null, status: "Ready To Publish" };
+
+  it("counts a hand move to Assigned, a create as Assigned, and a hand-in from Assigned", () => {
+    expect(wentToEditorFirst(movedToEditor)).toBe(true);
+    expect(wentToEditorFirst(createdAssigned)).toBe(true);
+    expect(wentToEditorFirst(handedIn)).toBe(true);
+    expect(wentToEditorFirst(straightOut)).toBe(false);
+    expect(wentToEditorFirst(untouched)).toBe(false);
+  });
+
+  it("is on when the last five all went to an editor, mixing old hand moves and new Needs-an-edit creates", () => {
+    // Once the default is on, new ones are created Assigned — the habit must keep itself.
+    expect(usuallyNeedsEdit([createdAssigned, createdAssigned, handedIn, movedToEditor, movedToEditor])).toBe(true);
+  });
+
+  it("is off with fewer than five, or one that went straight out", () => {
+    expect(usuallyNeedsEdit(Array.from({ length: 4 }, () => movedToEditor))).toBe(false);
+    expect(usuallyNeedsEdit([movedToEditor, movedToEditor, untouched, movedToEditor, movedToEditor])).toBe(false);
+    expect(usuallyNeedsEdit([movedToEditor, straightOut, movedToEditor, movedToEditor, movedToEditor, movedToEditor])).toBe(false);
+  });
+
+  it("only looks at the latest five", () => {
+    expect(usuallyNeedsEdit([...Array.from({ length: 5 }, () => movedToEditor), straightOut])).toBe(true);
   });
 });
