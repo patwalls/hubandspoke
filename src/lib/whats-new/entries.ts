@@ -48,7 +48,7 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     id: "2026-12-04-format-setup",
-    shippedAt: "2026-12-04T06:00:00Z",
+    shippedAt: "2026-12-04T05:23:00Z",
     kind: "feature",
     title: "Check every format's setup from the Formats list",
     body: "The Formats list has a Setup column: each format shows what it has (Skill, Clips, Design, Layout pack) and says \"No skill\" where one is missing. Open a format and step to the next with ‹ › or j / k, without going back to the list.",
