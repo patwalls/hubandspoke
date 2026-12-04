@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { startVisibleInterval } from "@/lib/visible-interval";
 import { postTypeLabel } from "@/lib/badge-colors";
 import { useCanEditBrand } from "@/components/brand-access";
+import { KillIdeaDialog } from "./kill-idea-dialog";
+import { trackUsage } from "@/lib/usage/track";
 
 const VIEW_ONLY_TITLE = "View only — you don't have edit access to this brand";
 import type {
@@ -201,6 +203,39 @@ function NeedsAttentionRow({
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
+  const [killOpen, setKillOpen] = useState(false);
+
+  // The post never went out: send it back to Ready To Publish (post it after
+  // all) or kill it. Same PUT the status menu uses, so the status_change
+  // event and its side effects are identical. Either way it leaves
+  // Scheduled, so it drops off this list and out of the header banner's count.
+  async function move(status: "Ready To Publish" | "Killed", killReason?: string) {
+    if (!canEdit || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/production-items", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: n.id, status, ...(killReason ? { killReason } : {}) }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json?.error || `Couldn't move to ${status}`);
+        return;
+      }
+      trackUsage(
+        status === "Killed" ? "scheduled:attention:killed" : "scheduled:attention:back-to-ready",
+        brand,
+      );
+      toast.success(`Moved to ${status}`);
+      setKillOpen(false);
+      onPublished(n.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function publish() {
     if (!canEdit) return;
@@ -261,15 +296,37 @@ function NeedsAttentionRow({
             Cancel
           </Button>
         ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setOpen(true)}
-            disabled={!canEdit}
-            title={canEdit ? undefined : VIEW_ONLY_TITLE}
-          >
-            Mark published
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => void move("Ready To Publish")}
+              disabled={!canEdit || busy}
+              title={canEdit ? "It didn't go out — put it back in Ready To Publish" : VIEW_ONLY_TITLE}
+            >
+              Back to Ready
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => setKillOpen(true)}
+              disabled={!canEdit || busy}
+              title={canEdit ? "It didn't go out and won't — kill it" : VIEW_ONLY_TITLE}
+            >
+              Kill…
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setOpen(true)}
+              disabled={!canEdit || busy}
+              title={canEdit ? undefined : VIEW_ONLY_TITLE}
+            >
+              Mark published
+            </Button>
+          </>
         )}
       </div>
       {open ? (
@@ -295,6 +352,14 @@ function NeedsAttentionRow({
           </Button>
         </div>
       ) : null}
+      <KillIdeaDialog
+        open={killOpen}
+        onOpenChange={(o) => !busy && setKillOpen(o)}
+        title={n.title ?? ""}
+        noun="post"
+        saving={busy}
+        onConfirm={(reason) => move("Killed", reason)}
+      />
     </div>
   );
 }
@@ -419,7 +484,8 @@ export function ScheduledReview({
         <p className="mb-3 text-sm text-muted-foreground">
           Scheduled posts we couldn&apos;t auto-mark as published within their
           window (sometimes a low-view post never gets detected). Paste the live
-          link to mark it published, or check whether it was cancelled.
+          link to mark it published; if it never went out, send it back to
+          Ready or kill it.
         </p>
         {needsAttention.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
