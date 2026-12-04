@@ -13,7 +13,13 @@ async function scheduledNeedingAttention(
   title: string,
 ): Promise<string> {
   const res = await page.request.post("/api/production-items", {
-    data: { title, platform: ["tiktok"], postType: "tiktok", brand: "starter-story" },
+    data: {
+      title,
+      platform: ["tiktok"],
+      postType: "tiktok",
+      publishedDate: new Date().toISOString().slice(0, 10),
+      brand: "starter-story",
+    },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
   const id = (await res.json()).id as string;
@@ -21,7 +27,7 @@ async function scheduledNeedingAttention(
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     await sql`UPDATE production_items
-      SET status = 'Scheduled', scheduled_at = now() - interval '20 days',
+      SET status = 'Scheduled', published_date = NULL, scheduled_at = now() - interval '20 days',
           schedule_needs_attention_at = now() - interval '10 days'
       WHERE id = ${id}`;
   } finally {
