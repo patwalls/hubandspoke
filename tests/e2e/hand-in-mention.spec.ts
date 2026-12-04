@@ -84,3 +84,71 @@ test("a move to Review starts the note with who you usually hand in to", async (
     await sql.end();
   }
 });
+
+// The header's "Send to review → <name>" button hands it in the same way: the
+// box starts with "@<the person you just sent it to> ", focused.
+test("the Send to review button starts the note with who you sent it to", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const stamp = Date.now();
+    const session = await (await page.request.get("/api/auth/session")).json();
+    const me = session?.user?.id as string;
+    expect(me).toBeTruthy();
+
+    const [reviewer] = await sql<{ id: string }[]>`
+      INSERT INTO users (email, name) VALUES (${`reviewer-btn-${stamp}@local.test`}, 'Rhea Button')
+      RETURNING id`;
+    const create = async (title: string, status: string) => {
+      const res = await page.request.post("/api/production-items", {
+        data: {
+          title,
+          platform: ["tiktok"],
+          postType: "tiktok",
+          publishedDate: new Date().toISOString().slice(0, 10),
+          brand: "starter-story",
+          editorUserId: me,
+        },
+      });
+      expect(res.ok(), await res.text()).toBeTruthy();
+      const id = (await res.json()).id as string;
+      await sql`UPDATE production_items SET status = ${status} WHERE id = ${id}`;
+      return id;
+    };
+
+    // Rhea approved a starter-story post → she's the brand's reviewer, and the
+    // button offers her. No hand-in notes of mine anywhere.
+    const pastId = await create(`E2E button past ${stamp}`, "Published");
+    await sql`
+      INSERT INTO content_events (content_item_id, user_id, event_type, payload, created_at)
+      VALUES (${pastId}, ${reviewer.id}, 'status_change',
+        ${sql.json({ type: "status_change", from: "Review", to: "Ready To Publish" })}, now() - interval '1 minute')`;
+    const mineId = await create(`E2E button mine ${stamp}`, "Assigned");
+
+    await page.goto(`/starter-story/content/${mineId}`);
+    await page.waitForLoadState("networkidle");
+    const popup = page.getByRole("dialog", { name: "What's new" });
+    if (await popup.isVisible()) {
+      await popup.getByRole("button", { name: "Got it" }).click();
+      await expect(popup).toBeHidden();
+    }
+
+    const box = page.locator(".ProseMirror:visible").last();
+    await expect(box).not.toContainText("@Rhea");
+    const send = page.getByRole("button", { name: "Send to review → Rhea" });
+    await expect(send).toBeVisible();
+    await send.click();
+    await expect(send).toBeHidden();
+
+    await expect(box).toContainText("@Rhea Button");
+    await expect(box.locator('span[data-type="mention"]')).toHaveCount(1);
+    await expect(box).toBeFocused();
+    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
+
+    const [row] = await sql<{ status: string; editor_user_id: string }[]>`
+      SELECT status, editor_user_id FROM production_items WHERE id = ${mineId}`;
+    expect(row.status).toBe("Review");
+    expect(row.editor_user_id).toBe(reviewer.id);
+  } finally {
+    await sql.end();
+  }
+});

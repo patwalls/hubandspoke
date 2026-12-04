@@ -18,6 +18,7 @@
  */
 
 import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
+import type { Handoff, HandoffPerson } from "./pick";
 
 export interface HandInNote {
   /** Comment HTML. */
@@ -58,4 +59,18 @@ export function mentionPrefillHtml(person: { id: string; name: string }): string
 export function isUntouchedPrefill(draft: string, prefill: string): boolean {
   const norm = (s: string) => s.replace(/&nbsp;| /g, " ").replace(/\s+/g, " ").replace(/ <\/p>$/, "</p>").trim();
   return norm(draft) === norm(prefill);
+}
+
+/**
+ * The "Send to review → <name>" / "Hand to <name> for review" button: the
+ * note starts with "@<the person you just handed it to> ". You picked them on
+ * the button, so no history is needed. Approvals and assigns hand work BACK
+ * (their note lives in the composer), so they get no prefill.
+ */
+export function buttonHandInMention(
+  handoff: Handoff | null,
+  handedToId: string,
+): HandoffPerson | null {
+  if (!handoff || (handoff.kind !== "send-to-review" && handoff.kind !== "name-reviewer")) return null;
+  return [handoff.person, ...handoff.others].find((p) => p.id === handedToId) ?? null;
 }
