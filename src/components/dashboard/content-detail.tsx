@@ -158,6 +158,7 @@ import { ViewsAgainstUsual, WhyItWon } from "@/components/dashboard/views-agains
 import type { AgainstUsual } from "@/lib/winners/pick";
 import { acceptsPastedLink, isPagePaste, pastedPostLink } from "@/lib/paste-to-publish";
 import { HandoffButton, useHandoff } from "./handoff-button";
+import { mentionPrefillHtml } from "@/lib/handoff/hand-in-mention";
 import { ReviewDeliveryLink } from "./review-delivery-link";
 import { LearnedEditsChip } from "./learned-edits-chip";
 import { leavePublishedConfirm } from "@/lib/status/leave-published";
@@ -1394,6 +1395,9 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
   // Bumped after a status/handoff save lands: the handoff button re-reads
   // "who sent it to review" then, not while the save is in flight.
   const [handoffKey, setHandoffKey] = useState(0);
+  // A move to Review from the status menu starts the note: the comment box
+  // gets "@<who you hand this brand's posts to> " (hand-in-mention.ts).
+  const [handInPrefill, setHandInPrefill] = useState<{ key: number; html: string } | null>(null);
   // My Work's next card is up (UpNext); the production run's card yields to it.
   const [upNextCard, setUpNextCard] = useState(false);
   const [pillar, setPillar] = useState<PillarOption | null>(null);
@@ -2032,6 +2036,18 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
     brandStatuses: statusNameSet,
     refreshKey: handoffKey,
   });
+  const prefillHandInNote = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/production-items/${contentId}/handoff`);
+      if (!res.ok) return;
+      const d = (await res.json()) as { handInMention?: { id: string; name: string } | null };
+      if (!d.handInMention) return;
+      setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(d.handInMention) });
+      trackUsage("handoff:mention-prefilled", brand);
+    } catch {
+      // A missing prefill is just an empty box, as before.
+    }
+  }, [contentId, brand]);
   const runHandoff = useCallback(
     async (patch: { status: string; editorUserId: string }): Promise<boolean> => {
       const prev = { status, editorUserId };
@@ -2710,6 +2726,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                 void persistField({ status: next || null }).then((ok) => {
                   if (!ok) setStatus(prev);
                   else setHandoffKey((k) => k + 1);
+                  if (ok && next === "Review") void prefillHandInNote();
                 });
               }}
             >
@@ -3955,6 +3972,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
           statusPalette={statusPalette}
           handoff={handoff}
           onHandoff={runHandoff}
+          prefill={handInPrefill}
         />
       )}
       {deleteError && (
@@ -4074,6 +4092,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
           statusPalette={statusPalette}
           handoff={handoff}
           onHandoff={runHandoff}
+          prefill={handInPrefill}
         />
       )}
         </TabsContent>

@@ -30,6 +30,9 @@ interface CommentEditorProps {
   /** View-only (no edit access to the brand): like `disabled`, but also
    *  locks the toolbar and ignores file drop/paste uploads. */
   readOnly?: boolean;
+  /** Bump to put the caret at the end of the box and bring it into view
+   *  (the post page's prefill after a move to Review). 0/undefined = never. */
+  focusKey?: number;
 }
 
 // Re-exported from the standalone module so existing imports keep working;
@@ -128,6 +131,7 @@ export function CommentEditor({
   autoFocus = false,
   disabled: disabledProp = false,
   readOnly = false,
+  focusKey,
 }: CommentEditorProps) {
   const disabled = disabledProp || readOnly;
   // Read inside ProseMirror's drop/paste handlers, which are captured once.
@@ -337,6 +341,17 @@ export function CommentEditor({
   useEffect(() => {
     if (editor) editor.setEditable(!disabled);
   }, [disabled, editor]);
+
+  // After the value sync above has run for the same render, so the caret
+  // lands after the prefilled text. A hidden copy (the other layout) has no
+  // box to scroll to and is skipped.
+  useEffect(() => {
+    if (!editor || !focusKey) return;
+    const dom = editor.view.dom as HTMLElement;
+    if (!dom.offsetParent) return;
+    editor.commands.focus("end");
+    dom.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusKey, editor]);
 
   return (
     <div className="rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-0">

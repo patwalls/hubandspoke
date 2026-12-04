@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { contentEvents, productionItems, users } from "@/lib/db/schema";
+import { contentComments, contentEvents, productionItems, users } from "@/lib/db/schema";
 import { ASSIGNED, REVIEW, type HandoffPerson } from "./pick";
+import { pickHandInMention } from "./hand-in-mention";
 
 const REVIEWER_WINDOW_DAYS = 30;
 
@@ -94,4 +95,40 @@ export async function getSentToReviewByMany(
     )
     .orderBy(contentEvents.contentItemId, desc(contentEvents.createdAt));
   return new Map(rows.map((r) => [r.itemId, { id: r.id, name: r.name ?? "Someone" }]));
+}
+
+const HAND_IN_WINDOW_DAYS = 60;
+
+/**
+ * Who you @mention when you hand this brand's posts in: the person named in
+ * your most recent hand-in note (your comment within 15 minutes of your own
+ * move to Review, same post). Rules in ./hand-in-mention.ts.
+ */
+export async function getHandInMention(me: string, brand: string): Promise<HandoffPerson | null> {
+  const notes = await db
+    .select({ body: contentComments.body })
+    .from(contentComments)
+    .innerJoin(productionItems, eq(productionItems.id, contentComments.contentItemId))
+    .where(
+      and(
+        eq(contentComments.userId, me),
+        eq(productionItems.brand, brand),
+        sql`${contentComments.createdAt} > now() - make_interval(days => ${HAND_IN_WINDOW_DAYS})`,
+        sql`${contentComments.body} LIKE '%data-type="mention"%'`,
+        sql`EXISTS (
+          SELECT 1 FROM ${contentEvents} e
+           WHERE e.content_item_id = ${contentComments.contentItemId}
+             AND e.user_id = ${me}
+             AND e.event_type = 'status_change'
+             AND e.payload->>'to' = ${REVIEW}
+             AND e.created_at BETWEEN ${contentComments.createdAt} - interval '15 minutes'
+                                  AND ${contentComments.createdAt} + interval '15 minutes')`,
+      ),
+    )
+    .orderBy(desc(contentComments.createdAt))
+    .limit(10);
+  const id = pickHandInMention(notes, me);
+  if (!id) return null;
+  const [row] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, id)).limit(1);
+  return row ? { id: row.id, name: row.name ?? "Someone" } : null;
 }

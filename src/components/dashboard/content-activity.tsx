@@ -53,6 +53,8 @@ import {
 import { TimecodeChip, TimecodePin } from "./comment-timecode";
 import { isOpenNote, openNotesLabel } from "@/lib/comments/notes";
 import { composerHandoffLabel, type Handoff } from "@/lib/handoff/pick";
+import { isUntouchedPrefill } from "@/lib/handoff/hand-in-mention";
+import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
 
 // Dynamic: the editor drags the whole TipTap/ProseMirror bundle (~900 KB
 // chunk) — loading it lazily takes it off the detail page's critical path.
@@ -553,6 +555,10 @@ interface ContentActivityProps {
    *  then also offers "Comment & send to review → <reviewer>", which saves
    *  the handoff first and posts the note with it. */
   handoff?: Handoff | null;
+  /** The note a move to Review starts with ("@<who you hand this brand's
+   *  posts to> ", src/lib/handoff/hand-in-mention.ts). Applied when `key`
+   *  changes and the box is empty; never over something you typed. */
+  prefill?: { key: number; html: string } | null;
   onHandoff?: (patch: { status: string; editorUserId: string }) => Promise<boolean>;
 }
 
@@ -807,7 +813,7 @@ function CommentFileLink({
   );
 }
 
-export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalette, handoff = null, onHandoff }: ContentActivityProps) {
+export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalette, handoff = null, onHandoff, prefill = null }: ContentActivityProps) {
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -873,6 +879,17 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
     };
   }, [contentId]);
 
+  // Prefill after a move to Review: only into an empty box, once per move.
+  const [focusKey, setFocusKey] = useState(0);
+  const prefillApplied = useRef<{ key: number; html: string } | null>(null);
+  const prefillPosted = useRef(new Set<number>());
+  useEffect(() => {
+    if (!prefill || prefillApplied.current?.key === prefill.key) return;
+    prefillApplied.current = prefill;
+    setDraft((d) => (isEditorEmpty(d) ? prefill.html : d));
+    setFocusKey(prefill.key);
+  }, [prefill]);
+
   const handoffLabel = onHandoff ? composerHandoffLabel(handoff) : null;
 
   const post = useCallback(async (withHandoff: boolean) => {
@@ -894,6 +911,15 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
         return;
       }
       handoffTo = handoff.person.id;
+    }
+    // Did the move-to-Review prefill ride this note? (and was it all of it)
+    const pre = prefillApplied.current;
+    if (pre && !prefillPosted.current.has(pre.key)) {
+      const ids = extractMentionUserIds(pre.html);
+      if (ids.length > 0 && ids.every((id) => extractMentionUserIds(body).includes(id))) {
+        prefillPosted.current.add(pre.key);
+        trackUsage(isUntouchedPrefill(body, pre.html) ? "handoff:prefill-posted:as-is" : "handoff:prefill-posted", brand);
+      }
     }
     const tempId = `temp-${++tempCounter.current}`;
     const optimistic: CommentItem = {
@@ -1247,6 +1273,7 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
           onSubmit={submit}
           placeholder="Write a comment…"
           disabled={posting}
+          focusKey={focusKey}
         />
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
