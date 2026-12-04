@@ -18,7 +18,7 @@ test("a format opened from the list steps to the next one", async ({ page }) => 
     await page.goto(`/starter-story/formats/${made[0].id}`);
     const popup = page.getByRole("dialog", { name: "What's new" });
     await popup.getByRole("button", { name: "Got it" }).click({ timeout: 5_000 }).catch(() => {});
-    await expect(page.getByRole("link", { name: "← Formats" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "← Formats" }).first()).toBeVisible();
     await expect(page.getByTestId("format-run")).toHaveCount(0);
 
     await page.goto("/starter-story/formats");

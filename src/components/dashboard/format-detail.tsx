@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { BackLink } from "./back-link";
-import { FormatBackNav } from "./format-run-nav";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { statusClassWithPalette } from "@/lib/badge-colors";
@@ -1230,11 +1229,14 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
       )}
       {/* Breadcrumb + autosave indicator + actions */}
       <div className="flex items-center justify-between gap-3">
-        <FormatBackNav
+        <BackLink
           brand={brand}
-          formatId={formatId}
+          listKey="formats"
+          fallbackHref={`/${brand}/formats`}
           className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
-        />
+        >
+          ← Formats
+        </BackLink>
         <div className="flex items-center gap-3">
           {saveState.kind === "saving" && (
             <span className="text-xs text-muted-foreground">Saving…</span>
