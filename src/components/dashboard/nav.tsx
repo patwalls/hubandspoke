@@ -21,8 +21,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BackLink } from "@/components/dashboard/back-link";
 import { ContentBackNav } from "@/components/dashboard/production-run-nav";
+import { FormatBackNav } from "@/components/dashboard/format-run-nav";
 import { BrandAvatar as BrandAvatarChip } from "@/components/ui/brand-avatar";
 
 // Brand shape passed down from the (server) layout — mirrors BrandListEntry
@@ -519,20 +519,11 @@ export function SectionTabs({
     /^\/([^/]+)\/content\/([^/]+)(?:\/|$)/,
   );
   const formatDetailMatch = !contentDetailMatch
-    ? pathname.match(/^\/([^/]+)\/formats\/[^/]+(?:\/|$)/)
+    ? pathname.match(/^\/([^/]+)\/formats\/([^/]+)(?:\/|$)/)
     : null;
   // The content page's back link knows whether you came from the
-  // production list (ContentBackNav); formats keep the plain link.
-  const backLink = contentDetailMatch
-    ? null
-    : formatDetailMatch
-      ? {
-          brand: formatDetailMatch[1],
-          listKey: "formats",
-          fallbackHref: `/${formatDetailMatch[1]}/formats`,
-          label: "← Formats",
-        }
-      : null;
+  // production list (ContentBackNav); the format page's knows whether you
+  // came from the Formats list (FormatBackNav, "3 of 18 ‹ ›").
 
   return (
     // overflow-x-auto: on phones the tab row is wider than the viewport —
@@ -541,15 +532,12 @@ export function SectionTabs({
       {contentDetailMatch && (
         <ContentBackNav brand={contentDetailMatch[1]} contentId={contentDetailMatch[2]} />
       )}
-      {backLink && (
-        <BackLink
-          brand={backLink.brand}
-          listKey={backLink.listKey}
-          fallbackHref={backLink.fallbackHref}
+      {formatDetailMatch && (
+        <FormatBackNav
+          brand={formatDetailMatch[1]}
+          formatId={formatDetailMatch[2]}
           className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {backLink.label}
-        </BackLink>
+        />
       )}
       <div className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-muted/60 p-1">
         {tabs.map((tab) => {

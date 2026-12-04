@@ -24,6 +24,7 @@ import type { FormatProvenStatus } from "@/lib/services/format-proven-shared";
 import type { FormatEditorRules } from "@/lib/db/schema";
 import { pendingEditorRules } from "@/lib/format-skill";
 import { trackUsage } from "@/lib/usage/track";
+import { rememberFormatRun } from "@/lib/formats/format-run";
 
 interface AssignableUser {
   id: string;
@@ -201,6 +202,12 @@ export function FormatsPageContent({ brand }: { brand: string }) {
     });
   }, [filtered, sortKey, sortDir, parentNameById]);
 
+  // Opening a format remembers the list as it is on screen, so the format
+  // page can step to the next one without coming back here (format-run.ts).
+  const rememberRun = useCallback(() => {
+    rememberFormatRun({ brand, rows: sorted.map((f) => ({ id: f.id, name: f.name })) });
+  }, [brand, sorted]);
+
   function SortHeader({
     label,
     sortKeyName,
@@ -305,6 +312,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
                         <>
                           <Link
                             href={`/${brand}/formats/${f.parentFormatId}`}
+                            onClick={rememberRun}
                             className="text-muted-foreground hover:text-foreground hover:underline truncate max-w-[180px]"
                           >
                             {parentName}
@@ -316,6 +324,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
                       )}
                       <Link
                         href={`/${brand}/formats/${f.id}`}
+                        onClick={rememberRun}
                         className="font-medium text-foreground hover:underline truncate"
                       >
                         {f.name}
@@ -335,7 +344,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
                         return (
                           <Link
                             href={`/${brand}/formats/${f.id}#editor-rules`}
-                            onClick={() => trackUsage("formats:editor-rules:list", brand)}
+                            onClick={() => { rememberRun(); trackUsage("formats:editor-rules:list", brand); }}
                             title="What editors keep changing in this format's AI drafts"
                             className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 bg-amber-50 text-amber-800 hover:bg-amber-100"
                             data-testid="format-editor-rules-chip"
