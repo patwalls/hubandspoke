@@ -158,7 +158,7 @@ import { ViewsAgainstUsual, WhyItWon } from "@/components/dashboard/views-agains
 import type { AgainstUsual } from "@/lib/winners/pick";
 import { acceptsPastedLink, isPagePaste, pastedPostLink } from "@/lib/paste-to-publish";
 import { HandoffButton, useHandoff } from "./handoff-button";
-import { mentionPrefillHtml } from "@/lib/handoff/hand-in-mention";
+import { buttonHandInMention, mentionPrefillHtml } from "@/lib/handoff/hand-in-mention";
 import { ReviewDeliveryLink } from "./review-delivery-link";
 import { LearnedEditsChip } from "./learned-edits-chip";
 import { leavePublishedConfirm } from "@/lib/status/leave-published";
@@ -2069,6 +2069,21 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
     [status, editorUserId, persistField],
   );
 
+  // The header's "Send to review → <name>" button: same note-ready box as a
+  // status-menu move to Review, naming the person you just picked.
+  const runButtonHandoff = useCallback(
+    async (patch: { status: string; editorUserId: string }): Promise<boolean> => {
+      const person = buttonHandInMention(handoff, patch.editorUserId);
+      const ok = await runHandoff(patch);
+      if (ok && person) {
+        setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(person) });
+        trackUsage("handoff:mention-prefilled:button", brand);
+      }
+      return ok;
+    },
+    [handoff, runHandoff, brand],
+  );
+
   const createFormatFromQuery = useCallback(
     async (name: string) => {
       try {
@@ -2788,7 +2803,7 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
               brand={brand}
               editorUserId={editorUserId}
               handoff={handoff}
-              onHandoff={runHandoff}
+              onHandoff={runButtonHandoff}
             />
             {/* In Review: the link the editor handed the work back with. */}
             <ReviewDeliveryLink brand={brand} itemId={contentId} status={status} refreshKey={activityRefreshKey} />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
-import { isUntouchedPrefill, mentionPrefillHtml, pickHandInMention } from "./hand-in-mention";
+import { buttonHandInMention, isUntouchedPrefill, mentionPrefillHtml, pickHandInMention } from "./hand-in-mention";
+import type { Handoff } from "./pick";
 
 const ME = "11111111-1111-1111-1111-111111111111";
 const REVIEWER = "22222222-2222-2222-2222-222222222222";
@@ -53,5 +54,27 @@ describe("isUntouchedPrefill", () => {
   });
   it("is false once something was typed", () => {
     expect(isUntouchedPrefill(prefill.replace(" </p>", " Review &amp; publish.</p>"), prefill)).toBe(false);
+  });
+});
+
+describe("buttonHandInMention", () => {
+  const rita = { id: "u-rita", name: "Rita Reviewer" };
+  const sam = { id: "u-sam", name: "Sam Second" };
+  const h = (kind: Handoff["kind"]): Handoff => ({ kind, to: "Review", person: rita, others: [sam] });
+
+  it("names the person you sent it to, main choice or one from the menu", () => {
+    expect(buttonHandInMention(h("send-to-review"), "u-rita")).toEqual(rita);
+    expect(buttonHandInMention(h("send-to-review"), "u-sam")).toEqual(sam);
+    expect(buttonHandInMention(h("name-reviewer"), "u-sam")).toEqual(sam);
+  });
+
+  it("leaves the box alone when the button hands work back", () => {
+    expect(buttonHandInMention(h("approve"), "u-rita")).toBeNull();
+    expect(buttonHandInMention(h("assign"), "u-rita")).toBeNull();
+    expect(buttonHandInMention(null, "u-rita")).toBeNull();
+  });
+
+  it("leaves the box alone for someone not on the button", () => {
+    expect(buttonHandInMention(h("send-to-review"), "u-other")).toBeNull();
   });
 });
