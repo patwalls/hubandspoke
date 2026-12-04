@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-04-hand-in-mention",
+    shippedAt: "2026-12-04T09:50:11Z",
+    kind: "feature",
+    title: "Moving a post to Review starts your note",
+    body: "When you move a post to Review from its status menu, the comment box below already @mentions the person you named the last time you handed in a post for this brand. Type the rest and press ⌘/Ctrl + Enter, or clear it if this one is different.",
+    href: "/[brand]/production",
+    screen: "handoff:mention-prefilled",
+    audience: { usersOf: ["/[brand]/content/[id]"] },
+  },
+  {
     id: "2026-12-04-format-setup",
     shippedAt: "2026-12-04T05:23:00Z",
     kind: "feature",
