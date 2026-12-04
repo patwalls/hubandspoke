@@ -25,6 +25,7 @@ import type { FormatEditorRules } from "@/lib/db/schema";
 import { pendingEditorRules } from "@/lib/format-skill";
 import { trackUsage } from "@/lib/usage/track";
 import { rememberFormatRun } from "@/lib/formats/format-run";
+import { formatSetupChips } from "@/lib/formats/format-setup";
 
 interface AssignableUser {
   id: string;
@@ -46,6 +47,11 @@ interface FormatRow {
   proven?: boolean;
   provenStatus?: FormatProvenStatus | null;
   editorRules?: FormatEditorRules | null;
+  isClippableFormat?: boolean;
+  clipTemplate?: unknown;
+  designTemplate?: unknown;
+  newsletterTemplate?: unknown;
+  descriptLayoutPackId?: string | null;
 }
 
 type SortKey = "name" | "viewThreshold" | "totalViews" | "totalPublished" | "proven";
@@ -279,6 +285,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
               <SortHeader label="Name" sortKeyName="name" />
               <TableHead>Channels</TableHead>
               <TableHead>Editor</TableHead>
+              <TableHead>Setup</TableHead>
               <SortHeader
                 label="Threshold"
                 sortKeyName="viewThreshold"
@@ -378,6 +385,23 @@ export function FormatsPageContent({ brand }: { brand: string }) {
                       "—"
                     )}
                   </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1 max-w-[220px]" data-testid="format-setup">
+                      {formatSetupChips(f).map((c) => (
+                        <span
+                          key={c.key}
+                          title={c.title}
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium whitespace-nowrap ${
+                            c.missing
+                              ? "border border-dashed border-border text-muted-foreground"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {c.label}
+                        </span>
+                      ))}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {f.viewThreshold != null
                       ? f.viewThreshold.toLocaleString()
@@ -400,7 +424,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
             {sorted.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={7}
+                  colSpan={8}
                   className="text-center text-muted-foreground text-xs py-8"
                 >
                   {formats.length === 0
