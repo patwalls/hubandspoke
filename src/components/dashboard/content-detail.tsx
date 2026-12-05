@@ -163,6 +163,7 @@ import { ReviewDeliveryLink } from "./review-delivery-link";
 import { LearnedEditsChip } from "./learned-edits-chip";
 import { leavePublishedConfirm } from "@/lib/status/leave-published";
 import { CrossPostPasteLinks } from "./cross-post-paste-links";
+import { CopiesLine } from "./copies-line";
 import { useCanEditBrand } from "@/components/brand-access";
 import { ViewsCount } from "@/components/dashboard/views-count";
 
@@ -3040,6 +3041,13 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                 </Popover>
               );
             })()}
+            {/* Where this post's cross-posts stand (cross-posts-at-a-glance
+             *  M1). Nothing when it has none. */}
+            <CopiesLine
+              copies={data.crossPosts}
+              brand={brand}
+              onOpen={() => setActiveTab("derivatives")}
+            />
             {/* Hub & Spoke override — show when already set (so it can be
              *  cleared) OR when the item came in via sync (so an operator
              *  can claim it). Hidden for items already recognised as H&S

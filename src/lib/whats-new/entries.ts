@@ -47,6 +47,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-copies-line",
+    shippedAt: "2026-12-05T16:46:40Z",
+    kind: "feature",
+    title: "See where a post's cross-posts stand",
+    body: "A post that has cross-posts now lists them under its title: Copies LinkedIn · Threads ✓ · X ✓. A check means it is live; ones still to publish come first. Click it for the Derivatives tab.",
+    href: "/[brand]/content",
+    screen: "content:copies-line:click",
+    audience: {
+      usersOf: [
+        "/[brand]/content/[id]?tab=cross-post",
+        "/[brand]/content/[id]?tab=derivatives",
+        "/[brand]/queue/cross-post",
+      ],
+    },
+  },
+  {
     id: "2026-12-05-queue-tab-menu",
     shippedAt: "2026-12-05T03:42:34Z",
     kind: "feature",
