@@ -18,9 +18,11 @@ import {
   LayoutGrid,
   Sparkles,
   Loader2,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { trackUsage } from "@/lib/usage/track";
+import { matchQueueTabs } from "@/lib/queue-tabs";
 import { statusClassFromToken, statusClass } from "@/lib/badge-colors";
 import { AccountBadge } from "@/components/ui/account-badge";
 import { SourceBadge } from "@/components/ui/source-badge";
@@ -81,6 +83,39 @@ const QUICK_NAV: NavEntry[] = [
   { slug: "settings", label: "Settings", href: () => `/settings` },
 ];
 
+type QueueTabLink = { label: string; href: string };
+
+// A brand's Queue tabs (GET /api/queue/tabs — the nav's Queue menu reads the
+// same list), fetched once per brand per page session the first time search
+// opens, so typing "cross" can offer "Queue › Cross-post"
+// (queue-tabs-from-anywhere M2).
+const queueTabsCache = new Map<string, QueueTabLink[]>();
+
+function useQueueTabs(brand: string, open: boolean): QueueTabLink[] {
+  const [tabs, setTabs] = useState<{ brand: string; list: QueueTabLink[] } | null>(null);
+  useEffect(() => {
+    if (!open || !brand || brand === "all") return;
+    const cached = queueTabsCache.get(brand);
+    if (cached) {
+      setTabs({ brand, list: cached });
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/queue/tabs?brand=${encodeURIComponent(brand)}`)
+      .then((r) => (r.ok ? r.json() : { tabs: [] }))
+      .then((json: { tabs?: QueueTabLink[] }) => {
+        const list = json.tabs ?? [];
+        queueTabsCache.set(brand, list);
+        if (!cancelled) setTabs({ brand, list });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [brand, open]);
+  return tabs?.brand === brand ? tabs.list : [];
+}
+
 function formatCompact(n: number | null | undefined): string | null {
   if (n == null) return null;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
@@ -115,6 +150,7 @@ export function GlobalSearch({
   const [loading, setLoading] = useState(false);
   const recents = useRecents(brand, 6);
   const frequent = useFrequent(brand, 6);
+  const queueTabs = useQueueTabs(brand, open);
 
   const trimmed = query.trim();
   const abortRef = useRef<AbortController | null>(null);
@@ -184,6 +220,7 @@ export function GlobalSearch({
         entry.label.toLowerCase().includes(trimmed.toLowerCase()),
       )
     : [];
+  const queueTabMatches = trimmed ? matchQueueTabs(queueTabs, trimmed) : [];
 
   return (
     <CommandDialog
@@ -217,7 +254,10 @@ export function GlobalSearch({
                   Searching…
                 </div>
               )}
-              {!loading && !hasResults && navMatches.length === 0 && (
+              {!loading &&
+                !hasResults &&
+                navMatches.length === 0 &&
+                queueTabMatches.length === 0 && (
                 <CommandEmpty>No results for &ldquo;{trimmed}&rdquo;</CommandEmpty>
               )}
               {navMatches.length > 0 && (
@@ -235,6 +275,24 @@ export function GlobalSearch({
                       </CommandItem>
                     );
                   })}
+                </CommandGroup>
+              )}
+              {queueTabMatches.length > 0 && (
+                <CommandGroup heading="Queue tabs">
+                  {queueTabMatches.map((tab) => (
+                    <CommandItem
+                      key={`queue-tab-${tab.href}`}
+                      value={`queue-tab-${tab.href}`}
+                      data-testid="search-queue-tab"
+                      onSelect={() => {
+                        trackUsage("search:queue-tab", brand);
+                        navigate(tab.href);
+                      }}
+                    >
+                      <Inbox className="text-muted-foreground" />
+                      <RowBody title={`Queue › ${tab.label}`} meta={tab.href} />
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               )}
               {results.content.length > 0 && (
