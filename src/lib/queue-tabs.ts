@@ -66,3 +66,23 @@ export function buildQueueTabs(
 export function queueTabHref(brand: string, slug: string): string {
   return slug ? `/${brand}/queue/${slug}` : `/${brand}/queue`;
 }
+
+/**
+ * The Queue tabs that ⌘K search offers for a typed query
+ * (queue-tabs-from-anywhere M2): "cross" → Cross-post, "queue" → every tab,
+ * "queue rep" → Repost and Repackage…. A tab matches when every word of the
+ * query is found in "queue <label>"; the All tab is left out (search's own
+ * "Queue" row already goes there). Order follows the Queue's tab row.
+ */
+export function matchQueueTabs<T extends { label: string; href: string }>(
+  tabs: readonly T[],
+  query: string,
+): T[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return tabs.filter((t) => {
+    if (t.label === "All") return false;
+    const hay = `queue ${t.label.toLowerCase()}`;
+    return words.every((w) => hay.includes(w));
+  });
+}

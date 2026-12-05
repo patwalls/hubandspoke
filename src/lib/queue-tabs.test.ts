@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildQueueTabs, queueTabHref } from "./queue-tabs";
+import { buildQueueTabs, queueTabHref, matchQueueTabs } from "./queue-tabs";
 
 describe("buildQueueTabs", () => {
   const formats = [
@@ -37,5 +37,42 @@ describe("buildQueueTabs", () => {
     expect(href("Triggered")).toBe("/starter-story/queue/triggered");
     expect(href("X Quotables")).toBe("/starter-story/queue/x-quotables");
     expect(href("Cross-post")).toBe("/starter-story/queue/cross-post");
+  });
+});
+
+describe("matchQueueTabs", () => {
+  const tabs = [
+    { label: "All", href: "/b/queue" },
+    { label: "Suggested", href: "/b/queue/repurposed" },
+    { label: "Repackage section w/ hook", href: "/b/queue/repackage-section-w-hook" },
+    { label: "Cross-post", href: "/b/queue/cross-post" },
+    { label: "Repost", href: "/b/queue/repost" },
+  ];
+
+  it("finds a tab by part of its name", () => {
+    expect(matchQueueTabs(tabs, "cross").map((t) => t.label)).toEqual(["Cross-post"]);
+    expect(matchQueueTabs(tabs, "  CROSS ").map((t) => t.label)).toEqual(["Cross-post"]);
+  });
+
+  it("'queue' lists every tab but All, in tab-row order", () => {
+    expect(matchQueueTabs(tabs, "queue").map((t) => t.label)).toEqual([
+      "Suggested",
+      "Repackage section w/ hook",
+      "Cross-post",
+      "Repost",
+    ]);
+  });
+
+  it("needs every word: 'queue rep' narrows, a stray word matches nothing", () => {
+    expect(matchQueueTabs(tabs, "queue rep").map((t) => t.label)).toEqual([
+      "Repackage section w/ hook",
+      "Repost",
+    ]);
+    expect(matchQueueTabs(tabs, "queue zebra")).toEqual([]);
+  });
+
+  it("an empty query or the All tab's name offers nothing", () => {
+    expect(matchQueueTabs(tabs, "   ")).toEqual([]);
+    expect(matchQueueTabs(tabs, "all")).toEqual([]);
   });
 });
