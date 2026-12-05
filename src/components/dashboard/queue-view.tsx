@@ -32,6 +32,7 @@ import { AutoCloseNotice } from "./auto-close-notice";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { useRememberListUrl } from "@/lib/hooks/use-remember-list-url";
 import { trackUsage } from "@/lib/usage/track";
+import { buildQueueTabs, CLIP_FORMAT_TAB_HINT } from "@/lib/queue-tabs";
 import { fromWinningVideo, type PillarWin } from "@/lib/pillar-wins/rule";
 import {
   QUEUE_AGE_DAYS,
@@ -110,39 +111,8 @@ interface QueueViewProps {
   isAdmin?: boolean;
 }
 
-// `hint` = one sentence on what the tab holds, shown in the "?" key beside
-// the Queue heading (QueueTabKey).
-const STATIC_SOURCE_TABS = [
-  { value: "all" as const, label: "All", slug: "", hint: "Everything in the queue" },
-  // SPOKE suggestions — labeled "Suggested" since 2026-11-16 (was
-  // "Repurposed"); the slug stays `repurposed` so links keep working.
-  {
-    value: "spoke" as const,
-    label: "Suggested",
-    slug: "repurposed",
-    hint: "Recommended posts, not made yet",
-  },
-  {
-    value: "repurposed" as const,
-    label: "Triggered",
-    slug: "triggered",
-    hint: "Auto-made at a view goal: designs, videos, text",
-  },
-  // Per-clippable-format tabs get spliced in here at render time.
-  // Every newsletter idea (post_type newsletter) — not a clippable format;
-  // only on brands with a newsletter format (`showNewsletters`).
-  { value: "newsletters" as const, label: "Newsletters", slug: "newsletters", hint: "Issues to draft" },
-  {
-    value: "cross_post" as const,
-    label: "Cross-post",
-    slug: "cross-post",
-    hint: "Hot posts to share elsewhere",
-  },
-  { value: "repost" as const, label: "Repost", slug: "repost", hint: "Past hits to post again" },
-  { value: "history" as const, label: "History", slug: "history", hint: "What left in the last 30 days" },
-];
-
-const CLIP_FORMAT_TAB_HINT = "AI-found clips, one tab per format";
+// The tab list (labels, slugs, hints) lives in lib/queue-tabs.ts — shared
+// with the nav's Queue menu.
 
 export function QueueView({
   brand,
@@ -161,18 +131,12 @@ export function QueueView({
   // position. One entry per `is_clippable_format=true` format on the brand,
   // labeled by format name and routed under `/queue/<format-slug>`.
   const sourceTabs = useMemo(() => {
-    const formatTabs = clippableFormats.map((f) => ({
-      value: `clip:${f.id}` as QueueSource,
-      label: f.name,
-      slug: f.slug,
-      hint: CLIP_FORMAT_TAB_HINT,
-    }));
-    // Splice after "Triggered" (index 2) and before "Cross-post".
-    return [
-      ...STATIC_SOURCE_TABS.slice(0, 3),
-      ...formatTabs,
-      ...STATIC_SOURCE_TABS.slice(3),
-    ].filter((t) => showNewsletters || t.value !== "newsletters");
+    return buildQueueTabs(clippableFormats, showNewsletters) as {
+      value: QueueSource;
+      label: string;
+      slug: string;
+      hint: string;
+    }[];
   }, [clippableFormats, showNewsletters]);
 
   // Lookup table: source value → the production_items.format string that

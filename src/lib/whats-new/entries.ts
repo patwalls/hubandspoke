@@ -47,6 +47,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-queue-tab-menu",
+    shippedAt: "2026-12-05T03:42:34Z",
+    kind: "feature",
+    title: "Go straight to any Queue tab",
+    body: "The small arrow beside Queue in the top tabs lists that brand's Queue tabs — Cross-post, each clip format, Repost and the rest. Pick one to go straight there without opening the All tab first.",
+    href: "/[brand]/queue",
+    screen: "nav:queue-menu:pick",
+    audience: { usersOf: ["/[brand]/queue", "/[brand]/queue/*"] },
+  },
+  {
     id: "2026-12-04-hand-in-mention",
     shippedAt: "2026-12-04T09:50:11Z",
     kind: "feature",

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ContentBackNav } from "@/components/dashboard/production-run-nav";
 import { FormatBackNav } from "@/components/dashboard/format-run-nav";
+import { QueueTabMenu } from "@/components/dashboard/queue-tab-menu";
 import { BrandAvatar as BrandAvatarChip } from "@/components/ui/brand-avatar";
 
 // Brand shape passed down from the (server) layout — mirrors BrandListEntry
@@ -551,7 +552,13 @@ export function SectionTabs({
             (tab.label === "In Production" && pathname === "/production") ||
             (tab.label === "Formats" && pathname === "/formats") ||
             (tab.label === "Accounts" && pathname.endsWith("/accounts"));
-          return (
+          // Queue gets a chevron beside it: a menu straight to one of the
+          // brand's Queue tabs (not on /all, whose queue has no sub-tabs).
+          const queueMenu =
+            tab.label === "Queue" && currentBrand !== "all" ? (
+              <QueueTabMenu brand={currentBrand} pathname={pathname} />
+            ) : null;
+          const link = (
             <Link
               key={tab.href}
               href={tab.href}
@@ -574,6 +581,14 @@ export function SectionTabs({
                 </span>
               ) : null}
             </Link>
+          );
+          return queueMenu ? (
+            <span key={tab.href} className="inline-flex shrink-0 items-center">
+              {link}
+              {queueMenu}
+            </span>
+          ) : (
+            link
           );
         })}
       </div>
