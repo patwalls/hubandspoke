@@ -148,6 +148,7 @@ import { recordVisit } from "@/lib/hooks/use-recent-items";
 import { startVisibleInterval } from "@/lib/visible-interval";
 import { validatePublishedLinkPlatform } from "@/lib/published-link-validation";
 import { trackUsage } from "@/lib/usage/track";
+import { prefetchDmSuggestion } from "@/lib/dm-suggestion-cache";
 import { StatusAge, type StatusSinceProp } from "@/components/dashboard/status-age";
 import type { StatusHolder } from "@/lib/production/status-holder";
 import { usePostReadMarks } from "./use-post-read-marks";
@@ -3321,7 +3322,13 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
              *  with the existing slug → short-link → destination chain;
              *  Edit button opens AttachDmKeywordDialog (unchanged). */}
             {postType?.startsWith("instagram_") && (
-              <Popover>
+              <Popover
+                onOpenChange={(open) => {
+                  // No keyword yet → the next click is likely "Attach", whose
+                  // dialog waits seconds on a suggested destination. Start it now.
+                  if (open && !item.shortLinkSlug && canEdit) prefetchDmSuggestion(item.id);
+                }}
+              >
                 <PopoverTrigger
                   className={cn(CHIP_B_BASE, CHIP_B_CLICKABLE)}
                   title="ManyChat DM keyword for this post's auto-reply flow"
