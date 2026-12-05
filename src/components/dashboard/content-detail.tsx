@@ -2040,10 +2040,14 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
     try {
       const res = await fetch(`/api/production-items/${contentId}/handoff`);
       if (!res.ok) return;
-      const d = (await res.json()) as { handInMention?: { id: string; name: string } | null };
+      const d = (await res.json()) as {
+        handInMention?: { id: string; name: string; note?: string | null } | null;
+      };
       if (!d.handInMention) return;
-      setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(d.handInMention) });
+      const note = d.handInMention.note ?? null;
+      setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(d.handInMention, note) });
       trackUsage("handoff:mention-prefilled", brand);
+      if (note) trackUsage("handoff:note-prefilled", brand);
     } catch {
       // A missing prefill is just an empty box, as before.
     }

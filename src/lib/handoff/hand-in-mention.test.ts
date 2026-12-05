@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
-import { buttonHandInMention, isUntouchedPrefill, mentionPrefillHtml, pickHandInMention } from "./hand-in-mention";
+import {
+  buttonHandInMention,
+  isUntouchedPrefill,
+  mentionPrefillHtml,
+  noteWords,
+  pickHandInMention,
+  pickUsualHandInNote,
+} from "./hand-in-mention";
 import type { Handoff } from "./pick";
 
 const ME = "11111111-1111-1111-1111-111111111111";
@@ -76,5 +83,56 @@ describe("buttonHandInMention", () => {
 
   it("leaves the box alone for someone not on the button", () => {
     expect(buttonHandInMention(h("send-to-review"), "u-other")).toBeNull();
+  });
+});
+
+describe("pickUsualHandInNote", () => {
+  const note = (words: string, link = "https://studio.youtube.com/video/abc/edit") => ({
+    body: `<p>${span(REVIEWER, "Re Viewer")} ${words} <a href="${link}">${link}</a></p>`,
+  });
+
+  it("offers the words you wrote on at least 3 of your last 5 hand-ins, links and mentions aside", () => {
+    const notes = [
+      note("Review &amp; publish."),
+      note("Review &amp; publish.", "https://studio.youtube.com/video/def/edit"),
+      note("Review and publish."),
+      { body: `<p>${span(REVIEWER, "Re Viewer")} review &amp; publish. https://studio.youtube.com/video/ghi/edit</p>` },
+      note("Something else"),
+    ];
+    expect(pickUsualHandInNote(notes)).toBe("Review & publish.");
+  });
+
+  it("offers nothing when your notes vary, or only twice in the last five", () => {
+    expect(
+      pickUsualHandInNote([note("A"), note("A"), note("B"), note("C"), note("D"), note("A")]),
+    ).toBeNull();
+    expect(pickUsualHandInNote([note("A"), note("B"), note("B"), note("B")])).toBeNull();
+  });
+
+  it("offers nothing when your notes are only a mention and a link", () => {
+    expect(pickUsualHandInNote([note(""), note(""), note("")])).toBeNull();
+    expect(pickUsualHandInNote([])).toBeNull();
+  });
+
+  it("offers nothing for a long note, even if repeated", () => {
+    const long = "x".repeat(81);
+    expect(pickUsualHandInNote([note(long), note(long), note(long)])).toBeNull();
+  });
+});
+
+describe("noteWords", () => {
+  it("drops mentions, anchors, bare links and markup; decodes entities", () => {
+    expect(
+      noteWords(`<p>${span(REVIEWER, "Re Viewer")}&nbsp;Review &amp; publish. <a href="https://x.y">https://x.y</a></p><p>https://studio.youtube.com/video/a/edit</p>`),
+    ).toBe("Review & publish.");
+  });
+});
+
+describe("mentionPrefillHtml with your usual words", () => {
+  it("puts the words after the mention, escaped, with a trailing space for the link", () => {
+    const html = mentionPrefillHtml({ id: REVIEWER, name: "Re Viewer" }, "Review & publish.");
+    expect(html).toMatch(/@Re Viewer<\/span> Review &amp; publish\. <\/p>$/);
+    expect(extractMentionUserIds(html)).toEqual([REVIEWER]);
+    expect(isUntouchedPrefill(html, html)).toBe(true);
   });
 });

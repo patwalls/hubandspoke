@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { contentComments, contentEvents, productionItems, users } from "@/lib/db/schema";
 import { ASSIGNED, REVIEW, type HandoffPerson } from "./pick";
-import { pickHandInMention } from "./hand-in-mention";
+import { pickHandInMention, pickUsualHandInNote } from "./hand-in-mention";
 
 const REVIEWER_WINDOW_DAYS = 30;
 
@@ -102,9 +102,13 @@ const HAND_IN_WINDOW_DAYS = 60;
 /**
  * Who you @mention when you hand this brand's posts in: the person named in
  * your most recent hand-in note (your comment within 15 minutes of your own
- * move to Review, same post). Rules in ./hand-in-mention.ts.
+ * move to Review, same post), plus the words you write every time, if you do
+ * (`note`). Rules in ./hand-in-mention.ts.
  */
-export async function getHandInMention(me: string, brand: string): Promise<HandoffPerson | null> {
+export async function getHandInMention(
+  me: string,
+  brand: string,
+): Promise<(HandoffPerson & { note: string | null }) | null> {
   const notes = await db
     .select({ body: contentComments.body })
     .from(contentComments)
@@ -130,5 +134,5 @@ export async function getHandInMention(me: string, brand: string): Promise<Hando
   const id = pickHandInMention(notes, me);
   if (!id) return null;
   const [row] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, id)).limit(1);
-  return row ? { id: row.id, name: row.name ?? "Someone" } : null;
+  return row ? { id: row.id, name: row.name ?? "Someone", note: pickUsualHandInNote(notes) } : null;
 }
