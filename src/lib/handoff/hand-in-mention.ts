@@ -38,6 +38,54 @@ export function pickHandInMention(notes: HandInNote[], me: string): string | nul
   return null;
 }
 
+/** How many of your latest hand-in notes are compared, and how many must say
+ *  the same thing (links and mentions aside) before it's offered. */
+export const USUAL_NOTE_LOOKBACK = 5;
+export const USUAL_NOTE_MIN_REPEATS = 3;
+const USUAL_NOTE_MAX_LEN = 80;
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * A note's own words: mentions, links (anchors and bare URLs) and markup
+ * removed, whitespace collapsed. Structural only — the text is compared for
+ * exact repeats, never read for meaning.
+ */
+export function noteWords(body: string): string {
+  return decodeEntities(
+    body
+      .replace(/<span[^>]*data-type="mention"[^>]*>[^<]*<\/span>/gi, " ")
+      .replace(/<a\b[^>]*>[^<]*<\/a>/gi, " ")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The words you write on every hand-in ("Review & publish."): the newest
+ * note's words, when at least USUAL_NOTE_MIN_REPEATS of your last
+ * USUAL_NOTE_LOOKBACK hand-in notes say exactly that (case aside). Null when
+ * your notes vary, are long, or are only a mention and a link. `notes` are
+ * newest first.
+ */
+export function pickUsualHandInNote(notes: HandInNote[]): string | null {
+  const words = notes.slice(0, USUAL_NOTE_LOOKBACK).map((n) => noteWords(n.body));
+  const newest = words[0];
+  if (!newest || newest.length > USUAL_NOTE_MAX_LEN) return null;
+  const same = words.filter((w) => w.toLowerCase() === newest.toLowerCase()).length;
+  return same >= USUAL_NOTE_MIN_REPEATS ? newest : null;
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -48,11 +96,16 @@ function escapeHtml(s: string): string {
 
 /**
  * The comment editor's own mention markup (see comment-editor.tsx's Mention
- * renderHTML) followed by a space, so typing carries straight on.
+ * renderHTML) followed by a space — and your usual words when you have them
+ * (pickUsualHandInNote) — so typing (or pasting the link) carries straight on.
  */
-export function mentionPrefillHtml(person: { id: string; name: string }): string {
+export function mentionPrefillHtml(person: { id: string; name: string }, note?: string | null): string {
   const label = escapeHtml(person.name);
-  return `<p><span class="mention" data-type="mention" data-id="${escapeHtml(person.id)}" data-label="${label}">@${label}</span> </p>`;
+  // A plain trailing space is trimmed when the editor parses the HTML, and
+  // the pasted link would stick to the words ("publish.https://…"); a
+  // non-breaking space survives.
+  const words = note ? `${escapeHtml(note)}&nbsp;` : "";
+  return `<p><span class="mention" data-type="mention" data-id="${escapeHtml(person.id)}" data-label="${label}">@${label}</span> ${words}</p>`;
 }
 
 /** True when the box still holds exactly the prefill (nothing typed yet). */
