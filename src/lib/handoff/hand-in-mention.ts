@@ -101,7 +101,10 @@ function escapeHtml(s: string): string {
  */
 export function mentionPrefillHtml(person: { id: string; name: string }, note?: string | null): string {
   const label = escapeHtml(person.name);
-  const words = note ? `${escapeHtml(note)} ` : "";
+  // A plain trailing space is trimmed when the editor parses the HTML, and
+  // the pasted link would stick to the words ("publish.https://…"); a
+  // non-breaking space survives.
+  const words = note ? `${escapeHtml(note)}&nbsp;` : "";
   return `<p><span class="mention" data-type="mention" data-id="${escapeHtml(person.id)}" data-label="${label}">@${label}</span> ${words}</p>`;
 }
 

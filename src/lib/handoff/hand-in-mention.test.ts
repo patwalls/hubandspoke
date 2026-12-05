@@ -129,9 +129,9 @@ describe("noteWords", () => {
 });
 
 describe("mentionPrefillHtml with your usual words", () => {
-  it("puts the words after the mention, escaped, with a trailing space for the link", () => {
+  it("puts the words after the mention, escaped, ending in a space the editor keeps (for the link)", () => {
     const html = mentionPrefillHtml({ id: REVIEWER, name: "Re Viewer" }, "Review & publish.");
-    expect(html).toMatch(/@Re Viewer<\/span> Review &amp; publish\. <\/p>$/);
+    expect(html).toMatch(/@Re Viewer<\/span> Review &amp; publish\.&nbsp;<\/p>$/);
     expect(extractMentionUserIds(html)).toEqual([REVIEWER]);
     expect(isUntouchedPrefill(html, html)).toBe(true);
   });

@@ -228,7 +228,8 @@ test("a move to Review also starts with the words you write every time", async (
     expect((await posted).status()).toBe(201);
     const [c] = await sql<{ body: string }[]>`SELECT body FROM content_comments WHERE content_item_id = ${mineId}`;
     expect(c.body).toContain(`data-id="${reviewer.id}"`);
-    expect(c.body).toMatch(/Review &amp; publish\. .*studio\.youtube\.com\/video\/new\/edit/);
+    // The space after the words survived: the link doesn't stick to them.
+    expect(c.body).toMatch(/Review &amp; publish\.(\s|&nbsp;|\u00a0)+(<a [^>]*>)?https:\/\/studio\.youtube\.com\/video\/new\/edit/);
   } finally {
     await sql.end();
   }
