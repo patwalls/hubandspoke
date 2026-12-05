@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DM_LINK_PREFIX_BY_BRAND, commentKeywordFor, usesRebrandlyDm } from "@/lib/cta-offer-brands";
 import { isDefaultDestination, prefillDestination } from "@/lib/dm-destination-prefill";
+import { getDmSuggestion } from "@/lib/dm-suggestion-cache";
+import { trackUsage } from "@/lib/usage/track";
 import { useCanEditBrand } from "@/components/brand-access";
 
 // Mirror of ShortLink from lib/services/short-links, but redeclared here so
@@ -141,12 +143,14 @@ export function AttachDmKeywordDialog({
   const loadSuggestion = useCallback(async () => {
     setSuggesting(true);
     try {
-      const res = await fetch(
-        `/api/production-items/${itemId}/suggested-dm-destination`,
+      // Shared with the post page, which starts this request when the DM
+      // keyword chip's popover opens (src/lib/dm-suggestion-cache.ts).
+      const startedAt = Date.now();
+      const suggestion = await getDmSuggestion(itemId);
+      const waitedMs = Date.now() - startedAt;
+      trackUsage(
+        `dm-keyword:suggest-wait:${waitedMs < 1000 ? "under-1s" : waitedMs < 3000 ? "1-3s" : "3s-plus"}`,
       );
-      const json = res.ok ? await res.json() : null;
-      const suggestion =
-        json && typeof json.destination === "string" ? json.destination : null;
       if (suggestion) {
         suggestedRef.current = suggestion;
         // Fill any field that's still at its default now that we have it.
