@@ -183,19 +183,21 @@ test("a move to Review also starts with the words you write every time", async (
       return id;
     };
 
-    // Three past hand-ins, same words, a different Studio link each time.
+    // Three hand-ins, same words, a different Studio link each time. Dated a
+    // minute ahead so they are this user's newest hand-in notes: the first
+    // test in this file posts one naming someone else in the same DB.
     for (const n of [1, 2, 3]) {
       const pastId = await create(`E2E usual past ${n} ${stamp}`, "Published");
       const link = `https://studio.youtube.com/video/vid${n}${stamp}/edit`;
       await sql`
         INSERT INTO content_events (content_item_id, user_id, event_type, payload, created_at)
         VALUES (${pastId}, ${me}, 'status_change',
-          ${sql.json({ type: "status_change", from: "Assigned", to: "Review" })}, now() - make_interval(hours => ${n}))`;
+          ${sql.json({ type: "status_change", from: "Assigned", to: "Review" })}, now() + make_interval(secs => ${60 - n * 10}))`;
       await sql`
         INSERT INTO content_comments (content_item_id, user_id, body, created_at)
         VALUES (${pastId}, ${me},
           ${`<p><span class="mention" data-type="mention" data-id="${reviewer.id}" data-label="Uma Usual">@Uma Usual</span> Review &amp; publish. <a href="${link}">${link}</a></p>`},
-          now() - make_interval(hours => ${n}) + interval '20 seconds')`;
+          now() + make_interval(secs => ${60 - n * 10 + 2}))`;
     }
 
     const mineId = await create(`E2E usual mine ${stamp}`, "Assigned");
