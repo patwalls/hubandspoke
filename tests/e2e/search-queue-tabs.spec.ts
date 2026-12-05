@@ -6,7 +6,8 @@ import postgres from "postgres";
 // Cross-post or a clip format's tab without loading the All tab first.
 test("Search offers the brand's Queue tabs by name", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const name = `E2E Quotables ${Date.now()}`;
+  // Own prefix + random tail: runs in parallel with queue-tab-menu.spec.ts.
+  const name = `E2E Queue Search ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const [format] = await sql`
     INSERT INTO formats (name, brand, instructions, is_clippable_format)
     VALUES (${name}, 'starter-story', 'plain', true) RETURNING id`;

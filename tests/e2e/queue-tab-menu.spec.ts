@@ -7,7 +7,9 @@ import postgres from "postgres";
 // link itself still goes to the All tab.
 test("Queue menu in the nav goes straight to a Queue tab", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const name = `E2E Quotables ${Date.now()}`;
+  // Own prefix + random tail: the two queue-tab specs run in parallel, and a
+  // shared "E2E Quotables <ms>" name collided on uniq_formats_brand_name_lower.
+  const name = `E2E Queue Menu ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const [format] = await sql`
     INSERT INTO formats (name, brand, instructions, is_clippable_format)
     VALUES (${name}, 'starter-story', 'plain', true) RETURNING id`;
