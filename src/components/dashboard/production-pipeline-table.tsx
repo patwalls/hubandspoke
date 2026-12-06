@@ -10,6 +10,7 @@ import type { ProductionItem } from "@/types";
 import { postTypeDisplay } from "@/lib/platforms";
 import { trackUsage } from "@/lib/usage/track";
 import { rememberRun } from "@/lib/production/run";
+import { nextRowSkipMark } from "@/lib/production/next-row-skip";
 import { waitingInStatus } from "@/lib/production/waiting";
 import { newCommentsFor } from "@/lib/production/new-comments";
 
@@ -403,6 +404,10 @@ export function ProductionPipelineTable({
                         data-row-open
                         onClick={() => {
                           if (isNext) trackUsage("production:next-row:open", brand);
+                          else {
+                            const skip = nextRowSkipMark(item, sortedItems, nextIds);
+                            if (skip) trackUsage(skip, brand);
+                          }
                           if (group) {
                             rememberRun({
                               brand,
