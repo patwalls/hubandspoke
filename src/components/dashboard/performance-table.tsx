@@ -52,6 +52,8 @@ import type { PostType } from "@/lib/platform-field-schemas";
 import type { FormatViewBar } from "@/types";
 import { useCanEditBrand } from "@/components/brand-access";
 import { ViewsCount } from "@/components/dashboard/views-count";
+import { trackUsage } from "@/lib/usage/track";
+import { DEFAULT_SORT, nextListSort, type ListSort, type SortKey } from "@/lib/content-list/sort-state";
 
 interface PerformanceTableProps {
   items: ProductionItem[];
@@ -72,18 +74,14 @@ interface PerformanceTableProps {
   returnSpot?: { id: string; y: number } | null;
   /** A row's title was plain-clicked (opens the post in this tab). */
   onOpenRow?: (id: string) => void;
+  /** Sort + search owned by the page (kept in the URL so they survive a
+   *  trip to a post and back). Absent → the table keeps its own. */
+  sort?: ListSort;
+  onSortChange?: (sort: ListSort) => void;
+  search?: string;
+  onSearchChange?: (search: string) => void;
 }
 
-type SortKey =
-  | "title"
-  | "publishedDate"
-  | "views"
-  | "likes"
-  | "comments"
-  | "clicks"
-  | "ssLeads"
-  | "hsLeads"
-  | "vsP75";
 
 function publishedSortMs(item: ProductionItem): number | null {
   if (item.publishedAt) {
@@ -135,7 +133,7 @@ function getFreshness(item: ProductionItem): {
   return { color: "text-muted-foreground", label: `${Math.floor(days)}d ago`, dotClass: "bg-gray-400" };
 }
 
-export function PerformanceTable({ items: itemsProp, brand, formats, accounts, formatBars, onPostCreated, returnSpot, onOpenRow }: PerformanceTableProps) {
+export function PerformanceTable({ items: itemsProp, brand, formats, accounts, formatBars, onPostCreated, returnSpot, onOpenRow, sort: sortProp, onSortChange, search: searchProp, onSearchChange }: PerformanceTableProps) {
   const router = useRouter();
   const canEdit = useCanEditBrand(brand === "all" ? null : brand);
   // Defensive: when the report API errors, callers can end up passing
@@ -145,9 +143,11 @@ export function PerformanceTable({ items: itemsProp, brand, formats, accounts, f
   const items = itemsProp ?? [];
   const hasThumbnails = items.some((item) => coverImageUrl(item));
   const hasPerformanceSync = items.some((item) => item.lastPerformanceSyncAt);
-  const [sortKey, setSortKey] = useState<SortKey>("publishedDate");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [search, setSearch] = useState("");
+  const [ownSort, setOwnSort] = useState<ListSort>(DEFAULT_SORT);
+  const [ownSearch, setOwnSearch] = useState("");
+  const { key: sortKey, dir: sortDir } = sortProp ?? ownSort;
+  const search = searchProp ?? ownSearch;
+  const setSearch = onSearchChange ?? setOwnSearch;
 
   // Dialog state — shared for add and edit
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -458,12 +458,9 @@ export function PerformanceTable({ items: itemsProp, brand, formats, accounts, f
   }
 
   function handleSort(key: SortKey) {
-    if (sortKey === key) {
-      setSortDir(sortDir === "asc" ? "desc" : "asc");
-    } else {
-      setSortKey(key);
-      setSortDir("desc");
-    }
+    const next = nextListSort({ key: sortKey, dir: sortDir }, key);
+    if (next.key !== sortKey) trackUsage(`content:list-sort:${next.key}`, brand);
+    (onSortChange ?? setOwnSort)(next);
   }
 
   // useDeferredValue: keystrokes update the input immediately; the 1,200-row

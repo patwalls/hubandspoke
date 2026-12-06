@@ -13,6 +13,7 @@ import { useRememberListUrl } from "@/lib/hooks/use-remember-list-url";
 import { ReportCache, loadMode } from "@/lib/content-list/report-cache";
 import { saveReturnSpot, takeReturnSpot } from "@/lib/content-list/return-spot";
 import { trackUsage } from "@/lib/usage/track";
+import { DEFAULT_SORT, parseListSort } from "@/lib/content-list/sort-state";
 import dynamic from "next/dynamic";
 // Lazy: these alternate views load only when selected via the "Other" pill —
 // keeping them out of the default content-list chunk.
@@ -69,6 +70,11 @@ export function ContentView({ brand }: ContentViewProps) {
     startDate: { default: defaultStart },
     endDate: { default: defaultEnd },
     viewType: { default: "weekly" },
+    // The table's sort + search: in the URL so a trip to a post and back
+    // (or a shared link) keeps them — src/lib/content-list/sort-state.ts.
+    sort: { default: DEFAULT_SORT.key },
+    dir: { default: DEFAULT_SORT.dir },
+    q: { default: "", debounceMs: 300 },
   });
   const {
     view: activeView,
@@ -83,6 +89,7 @@ export function ContentView({ brand }: ContentViewProps) {
     endDate,
     viewType,
   } = filters.values;
+  const listSort = parseListSort(filters.values.sort, filters.values.dir);
 
   // Persist the URL so the detail page's `<BackLink listKey="content">`
   // can land the user back here with filters intact.
@@ -311,6 +318,10 @@ export function ContentView({ brand }: ContentViewProps) {
           onPostCreated={fetchReport}
           returnSpot={returnSpot}
           onOpenRow={onOpenRow}
+          sort={listSort}
+          onSortChange={(next) => filters.setMany({ sort: next.key, dir: next.dir })}
+          search={filters.values.q}
+          onSearchChange={(v) => filters.set("q", v)}
         />
         </div>
       ) : (
