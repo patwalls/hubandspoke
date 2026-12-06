@@ -21,14 +21,14 @@ test("a link to a comment lands on that comment, highlighted", async ({ page }) 
 
   // A long thread, so the one we link to is well down the feed.
   const ids: string[] = [];
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 1; i <= 20; i++) {
     const body =
-      i === 3 ? "Can you swap the hook for the line at 0:42? It lands harder." : `Note ${i}: looks fine`;
+      i === 16 ? "Can you swap the hook for the line at 0:42? It lands harder." : `Note ${i}: looks fine`;
     const r = await page.request.post(`/api/production-items/${id}/comments`, { data: { body } });
     expect(r.ok(), await r.text()).toBeTruthy();
     ids.push(((await r.json()) as { comment: { id: string } }).comment.id);
   }
-  const target = ids[2];
+  const target = ids[15];
 
   await page.goto(`/starter-story/content/${id}#comment-${target}`);
   await page.waitForLoadState("networkidle");
@@ -40,6 +40,8 @@ test("a link to a comment lands on that comment, highlighted", async ({ page }) 
 
   const row = page.locator(`[data-comment-id="${target}"]:visible`);
   await expect(row).toHaveAttribute("data-comment-landed", "");
+  // It was below the fold; the page scrolled down to it.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
   await expect(row).toBeInViewport();
   await expect(row).toContainText("swap the hook");
   if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
