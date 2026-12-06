@@ -10,6 +10,7 @@ import {
   toggleDerivativesSort,
   type DerivativesSort,
 } from "@/lib/derivatives-sort";
+import { DERIVATIVES_SHOW_DONE_KEY } from "@/lib/derivatives/open-first";
 
 /**
  * The Derivatives tab's sort, remembered per browser. Starts on "default"
@@ -41,6 +42,34 @@ export function useDerivativesSort(brand: string): [DerivativesSort, (col: Exclu
     [brand, sort],
   );
   return [sort, choose];
+}
+
+/**
+ * Whether the Derivatives tab shows its finished (Published / Killed) rows
+ * under the open ones, remembered per browser. Folded by default; the same
+ * after-mount read as the sort so hydration matches.
+ */
+export function useShowDoneDerivatives(brand: string): [boolean, () => void] {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    try {
+      setShow(window.localStorage.getItem(DERIVATIVES_SHOW_DONE_KEY) === "1");
+    } catch {
+      // storage blocked: stay folded
+    }
+  }, []);
+  const toggle = useCallback(() => {
+    const next = !show;
+    setShow(next);
+    try {
+      if (next) window.localStorage.setItem(DERIVATIVES_SHOW_DONE_KEY, "1");
+      else window.localStorage.removeItem(DERIVATIVES_SHOW_DONE_KEY);
+    } catch {
+      // storage blocked: applies for this visit
+    }
+    trackUsage(next ? "content:derivatives:unfold" : "content:derivatives:fold", brand);
+  }, [brand, show]);
+  return [show, toggle];
 }
 
 /** A Derivatives table header that sorts by its column on click. */

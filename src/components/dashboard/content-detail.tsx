@@ -7,11 +7,13 @@ import { useMarkPostNotificationsRead } from "@/components/notifications/use-mar
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { BackLink } from "./back-link";
-import { DerivativesSortHeader, useDerivativesSort } from "./derivatives-sort-header";
+import { DerivativesSortHeader, useDerivativesSort, useShowDoneDerivatives } from "./derivatives-sort-header";
+import { useFeatureFlags } from "@/components/clip-editor/use-feature-flags";
 import { sortDerivativeRows } from "@/lib/derivatives-sort";
+import { doneLabel, splitOpenFirst } from "@/lib/derivatives/open-first";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronDownIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon, FilmIcon, GitBranchIcon, GitMerge, LinkIcon, MoreHorizontalIcon, PencilIcon, RefreshCwIcon, RepeatIcon, Share2Icon, SkullIcon, SparklesIcon, Trash2Icon, TrendingUpIcon, UploadIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRight, CopyIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon, FilmIcon, GitBranchIcon, GitMerge, LinkIcon, MoreHorizontalIcon, PencilIcon, RefreshCwIcon, RepeatIcon, Share2Icon, SkullIcon, SparklesIcon, Trash2Icon, TrendingUpIcon, UploadIcon } from "lucide-react";
 import type { ProductionItem } from "@/types";
 import {
   ViewsSparkline,
@@ -502,6 +504,8 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
   // You've opened the post — its notifications are no longer news.
   useMarkPostNotificationsRead(contentId);
   const [derivativesSort, setDerivativesSort] = useDerivativesSort(brand);
+  const flags = useFeatureFlags();
+  const [showDoneDerivatives, toggleShowDoneDerivatives] = useShowDoneDerivatives(brand);
   // Sorted dropdown order; palette map for quick chip-color lookup.
   // Published / Scheduled are filtered OUT of the dropdown — those two
   // transitions are reachable only through the PublishScheduleDialog
@@ -4311,7 +4315,10 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                   </tr>
                 </thead>
                 <tbody>
-                  {sortDerivativeRows(mergedRows, derivativesSort).map((d) => (
+                  {(() => {
+                  const sortedRows = sortDerivativeRows(mergedRows, derivativesSort);
+                  const split = flags?.derivativesOpenFirst ? splitOpenFirst(sortedRows) : null;
+                  const renderRow = (d: MergedRow) => (
                     <tr
                       key={d.key}
                       data-testid="derivative-row"
@@ -4418,7 +4425,34 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                         {d.comments?.toLocaleString("en-US") || "-"}
                       </td>
                     </tr>
-                  ))}
+                  );
+                  if (!split) return sortedRows.map(renderRow);
+                  return (
+                    <>
+                      {split.open.map(renderRow)}
+                      <tr className="border-b border-border/50">
+                        <td colSpan={8} className="px-3 py-1.5">
+                          <button
+                            type="button"
+                            data-testid="derivatives-done-toggle"
+                            aria-expanded={showDoneDerivatives}
+                            onClick={() => toggleShowDoneDerivatives()}
+                            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <ChevronRight
+                              className={cn(
+                                "size-3.5 transition-transform",
+                                showDoneDerivatives && "rotate-90",
+                              )}
+                            />
+                            {doneLabel(split)}
+                          </button>
+                        </td>
+                      </tr>
+                      {showDoneDerivatives && split.done.map(renderRow)}
+                    </>
+                  );
+                  })()}
                   {mergedRows.length === 0 && (
                     <tr>
                       <td

@@ -176,6 +176,17 @@ const FLAGS = {
     envVar: "FEATURE_CROSS_POST_USUAL_EDITOR_EMAILS",
     everyone: true,
   },
+  /**
+   * Derivatives tab "open first": rows still moving come first and the
+   * Published / Killed ones fold behind one "N published" toggle (5+ finished
+   * rows only). Pat-first 2026-12-06 — it changes what the curator sees on a
+   * tab he opens daily. Client-only, so no route needs `requireFeature`. See
+   * src/lib/derivatives/open-first.ts.
+   */
+  derivativesOpenFirst: {
+    emails: ["patrickswalls@gmail.com", "e2e@local.test"],
+    envVar: "FEATURE_DERIVATIVES_OPEN_FIRST_EMAILS",
+  },
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FeatureFlag = keyof typeof FLAGS;
