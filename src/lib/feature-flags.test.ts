@@ -80,7 +80,7 @@ describe("resolveFeatureFlags", () => {
       winnersEmail: true,
       myWorkDigest: true,
       crossPostUsualEditor: true,
-      derivativesOpenFirst: false,
+      derivativesOpenFirst: true,
     });
     expect(resolveFeatureFlags({ email: "patrickswalls@gmail.com" }, {}).derivativesOpenFirst).toBe(true);
     expect(resolveFeatureFlags({ email: "Sam@StarterStory.com" }, {}).newsletterDrafter).toBe(true);
