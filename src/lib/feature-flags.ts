@@ -186,6 +186,9 @@ const FLAGS = {
   derivativesOpenFirst: {
     emails: ["patrickswalls@gmail.com", "e2e@local.test"],
     envVar: "FEATURE_DERIVATIVES_OPEN_FIRST_EMAILS",
+    // Graduated 2026-12-06 (no errors; one click unfolds the finished rows).
+    // The allowlist stays so flipping this back off restores Pat-only.
+    everyone: true,
   },
 } as const satisfies Record<string, FlagDefinition>;
 

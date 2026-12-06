@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-derivatives-open-first",
+    shippedAt: "2026-12-06T05:47:13Z",
+    kind: "feature",
+    title: "A video's Derivatives tab shows what's still moving first",
+    body: "On a video with lots of clips and cross-posts, the ones not yet published now sit at the top, and the published and killed ones fold behind one line like \"23 published · 2 killed\". Click it to see them; the tab remembers your choice.",
+    href: "/[brand]/content",
+    screen: "/[brand]/content/[id]?tab=derivatives",
+    audience: {
+      usersOf: ["/[brand]/content/[id]?tab=derivatives"],
+    },
+  },
+  {
     id: "2026-12-05-copies-line",
     shippedAt: "2026-12-05T16:46:40Z",
     kind: "feature",
