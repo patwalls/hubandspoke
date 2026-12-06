@@ -12,6 +12,7 @@ import {
   sendMentionEmail,
 } from "@/lib/email";
 import { enqueue } from "@/jobs/enqueue";
+import { postPath } from "@/lib/notifications/comment-link";
 
 type EnqueueInput = {
   userId: string;
@@ -44,10 +45,6 @@ function appBaseUrl(): string {
   return (
     process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "http://localhost:3000"
   );
-}
-
-function itemUrl(brand: string, contentItemId: string): string {
-  return `${appBaseUrl()}/${brand}/content/${contentItemId}`;
 }
 
 /** How a notification reached its recipient: nothing (self, deactivated),
@@ -175,6 +172,7 @@ export async function sendEmailForNotification(
       id: notifications.id,
       userId: notifications.userId,
       contentItemId: notifications.contentItemId,
+      commentId: notifications.commentId,
       actorUserId: notifications.actorUserId,
       payload: notifications.payload,
       emailedAt: notifications.emailedAt,
@@ -202,8 +200,9 @@ export async function sendEmailForNotification(
     if (item) brand = item.brand;
   }
 
+  // A comment / mention email opens on its comment (mentions-land M1).
   const url = row.contentItemId
-    ? itemUrl(brand, row.contentItemId)
+    ? `${appBaseUrl()}${postPath(brand, row.contentItemId, row.commentId)}`
     : appBaseUrl();
 
   let assignerName: string | null = null;

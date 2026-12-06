@@ -76,6 +76,15 @@ const CommentEditor = dynamic(
 );
 import { statusClassWithPalette } from "@/lib/badge-colors";
 import { cn } from "@/lib/utils";
+import {
+  COMMENT_LINK_LANDED_MARK,
+  COMMENT_LINK_MISSING_MARK,
+  commentIdFromHash,
+} from "@/lib/notifications/comment-link";
+
+// The post page mounts this feed twice (wide + narrow layouts); one mark per
+// arrival on a `#comment-…` link, whichever copy gets there first.
+const commentLinkMarked = new Set<string>();
 
 // Activity-feed display helpers. Used by the per-event rendering to
 // keep rows scannable when the underlying payload would otherwise dump
@@ -833,6 +842,44 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
   const [prevLook, setPrevLook] = useState(() => ({ postId: contentId, at: lookBeforeVisit(contentId) }));
   if (prevLook.postId !== contentId) setPrevLook({ postId: contentId, at: lookBeforeVisit(contentId) });
   const newSinceMarked = useRef<string | null>(null);
+  // Arriving from a mention / comment notification (`#comment-<id>`): scroll to
+  // that comment and flash it (mentions-land M1).
+  const [landedId, setLandedId] = useState<string | null>(null);
+  const [hashTick, setHashTick] = useState(0);
+  const landedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const onHash = () => setHashTick((t) => t + 1);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  useEffect(() => {
+    if (!hasLoaded) return;
+    const target = commentIdFromHash(window.location.hash);
+    if (!target) return;
+    const key = `${contentId}:${target}:${hashTick}`;
+    if (landedFor.current === key) return;
+    landedFor.current = key;
+    const found = items.some((i) => i.kind === "comment" && i.id === target);
+    const markKey = `${contentId}:${target}`;
+    if (!commentLinkMarked.has(markKey)) {
+      commentLinkMarked.add(markKey);
+      trackUsage(found ? COMMENT_LINK_LANDED_MARK : COMMENT_LINK_MISSING_MARK, brand);
+    }
+    if (!found) return;
+    setLandedId(target);
+    const raf = requestAnimationFrame(() => {
+      // Only the copy that is on screen (the other layout is display:none).
+      const el = Array.from(
+        document.querySelectorAll<HTMLElement>(`[data-comment-id="${target}"]`),
+      ).find((e) => e.offsetParent !== null);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    const t = window.setTimeout(() => setLandedId(null), 4000);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [hasLoaded, items, contentId, brand, hashTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1142,6 +1189,7 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
           key={item.id}
           comment={item}
           brand={brand}
+          landed={landedId === item.id}
           editingId={editingId}
           editDraft={editDraft}
           setEditDraft={setEditDraft}
@@ -1323,11 +1371,14 @@ interface CommentRowProps {
   onSaveEdit: () => void;
   onRemove: (id: string) => void;
   onResolve: (c: CommentItem, resolved: boolean) => void;
+  /** The comment a notification link pointed at — flashed for a few seconds. */
+  landed?: boolean;
 }
 
 function CommentRow({
   comment: c,
   brand,
+  landed = false,
   editingId,
   editDraft,
   setEditDraft,
@@ -1345,8 +1396,13 @@ function CommentRow({
   const saved = !c.id.startsWith("temp-");
   return (
     <div
-      className="group flex gap-3"
+      className={cn(
+        "group flex gap-3 rounded-md transition-colors duration-700",
+        landed && "bg-primary/10 ring-2 ring-primary/40 ring-offset-4 ring-offset-card",
+      )}
       data-testid="comment-row"
+      data-comment-id={c.id}
+      data-comment-landed={landed ? "" : undefined}
       data-open-note={open ? "" : undefined}
     >
       {avatarUrl ? (

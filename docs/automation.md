@@ -2192,6 +2192,8 @@ Regression guard: `src/lib/services/underlord-auto-fire.regression.test.ts` grep
   - Skips uninvited contractors (no `passwordHash`)
   - Skips deactivated users (`users.deactivated_at` set) — both when the
     notification is created and again at send time (2026-10-28)
+  - A comment / mention email links to the comment itself (`/<brand>/content/<id>#comment-<commentId>`,
+    `postPath()` in `src/lib/notifications/comment-link.ts`); assignments and wins link to the post (2026-12-06, mentions-land M1)
   - `resolveEditor()` (`src/lib/services/assignees.ts`) never assigns new
     work to a deactivated user; a stale format/brand default falls back to
     unassigned
