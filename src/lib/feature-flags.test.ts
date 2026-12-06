@@ -80,12 +80,14 @@ describe("resolveFeatureFlags", () => {
       winnersEmail: true,
       myWorkDigest: true,
       crossPostUsualEditor: true,
+      derivativesOpenFirst: false,
     });
+    expect(resolveFeatureFlags({ email: "patrickswalls@gmail.com" }, {}).derivativesOpenFirst).toBe(true);
     expect(resolveFeatureFlags({ email: "Sam@StarterStory.com" }, {}).newsletterDrafter).toBe(true);
     expect(resolveFeatureFlags({ email: "Sam@StarterStory.com" }, {}).newsletterTemplateAdmin).toBe(true);
     expect(resolveFeatureFlags({ email: "patrickswalls@gmail.com" }, {}).newsletterTemplateAdmin).toBe(false);
     expect(resolveFeatureFlags({ email: "patrickswalls@gmail.com" }, {}).newsletterDrafter).toBe(true);
     expect(resolveFeatureFlags({ email: "patrickswalls@gmail.com" }, {}).myWorkDigest).toBe(true);
-    expect(resolveFeatureFlags(null, {})).toEqual({ clipEditor: false, designEditor: false, newsletterDrafter: false, newsletterTemplateAdmin: false, myWorkDigest: false, winnersEmail: false, queueAge: false, queueClearOlder: false, queueRecentOnly: false, brandSwitchKeepsSection: false, crossPostUsualEditor: false });
+    expect(resolveFeatureFlags(null, {})).toEqual({ clipEditor: false, designEditor: false, newsletterDrafter: false, newsletterTemplateAdmin: false, myWorkDigest: false, winnersEmail: false, queueAge: false, queueClearOlder: false, queueRecentOnly: false, brandSwitchKeepsSection: false, crossPostUsualEditor: false, derivativesOpenFirst: false });
   });
 });
