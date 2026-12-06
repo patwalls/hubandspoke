@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-mention-lands-on-comment",
+    shippedAt: "2026-12-06T23:01:37Z",
+    kind: "feature",
+    title: "A mention opens on the comment that mentioned you",
+    body: "Click a mention or comment from the bell, the Notifications page or the email, and the post now scrolls straight to that comment and highlights it, instead of opening at the top.",
+    href: "/notifications",
+    screen: "content:comment-link:landed",
+    audience: {
+      usersOf: ["/[brand]/content/[id]"],
+    },
+  },
+  {
     id: "2026-12-06-derivatives-open-first",
     shippedAt: "2026-12-06T05:47:13Z",
     kind: "feature",

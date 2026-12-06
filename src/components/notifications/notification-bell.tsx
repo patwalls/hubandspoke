@@ -16,6 +16,7 @@ import { PostTypeTag } from "@/components/my-work/up-next";
 import { notificationText } from "@/lib/notifications/text";
 import { bellStatus } from "@/lib/notifications/bell-status";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/notifications/unread";
+import { postPath } from "@/lib/notifications/comment-link";
 
 type ApiShape = {
   items: NotificationItem[];
@@ -163,7 +164,7 @@ function NotificationRow({
   n: NotificationItem;
   onClick: () => void;
 }) {
-  const href = n.item ? `/${n.item.brand}/content/${n.item.id}` : "#";
+  const href = n.item ? postPath(n.item.brand, n.item.id, n.commentId) : "#";
   const actorName = n.actor?.name || n.actor?.email || "A teammate";
   const title = n.item?.title || "(Untitled)";
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notificationText } from "@/lib/notifications/text";
+import { postPath } from "@/lib/notifications/comment-link";
 import { desc, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -25,6 +26,7 @@ export default async function NotificationsPage() {
       kind: notifications.kind,
       payload: notifications.payload,
       contentItemId: notifications.contentItemId,
+      commentId: notifications.commentId,
       readAt: notifications.readAt,
       createdAt: notifications.createdAt,
       itemTitle: productionItems.title,
@@ -73,6 +75,7 @@ export default async function NotificationsPage() {
                 kind={r.kind}
                 payload={r.payload as NotificationPayload}
                 contentItemId={r.contentItemId}
+                commentId={r.commentId}
                 itemTitle={r.itemTitle}
                 itemBrand={r.itemBrand}
                 actorName={r.actorName}
@@ -93,6 +96,7 @@ function NotificationFullRow(props: {
   kind: string;
   payload: NotificationPayload;
   contentItemId: string | null;
+  commentId: string | null;
   itemTitle: string | null;
   itemBrand: string | null;
   actorName: string | null;
@@ -102,7 +106,7 @@ function NotificationFullRow(props: {
 }) {
   const href =
     props.contentItemId && props.itemBrand
-      ? `/${props.itemBrand}/content/${props.contentItemId}`
+      ? postPath(props.itemBrand, props.contentItemId, props.commentId)
       : "#";
   const actor = props.actorName || props.actorEmail || "A teammate";
   const title = props.itemTitle || "(Untitled)";
