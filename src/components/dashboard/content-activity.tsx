@@ -34,6 +34,7 @@ import {
   TrashIcon,
   MoveHorizontalIcon,
   CodeIcon,
+  Reply as ReplyIcon,
   PaletteIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -55,6 +56,13 @@ import { isOpenNote, openNotesLabel } from "@/lib/comments/notes";
 import { composerHandoffLabel, type Handoff } from "@/lib/handoff/pick";
 import { isUntouchedPrefill } from "@/lib/handoff/hand-in-mention";
 import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
+import {
+  COMMENT_REPLY_ARRIVED_MARK,
+  COMMENT_REPLY_MARK,
+  replyDraft,
+  replyLabel,
+  replyTarget,
+} from "@/lib/comments/reply-prefill";
 
 // Dynamic: the editor drags the whole TipTap/ProseMirror bundle (~900 KB
 // chunk) — loading it lazily takes it off the detail page's critical path.
@@ -845,6 +853,9 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
   // Arriving from a mention / comment notification (`#comment-<id>`): scroll to
   // that comment and flash it (mentions-land M1).
   const [landedId, setLandedId] = useState<string | null>(null);
+  // The comment you arrived on keeps its "Reply to …" showing after the
+  // flash fades (mentions-land M2).
+  const [arrivedId, setArrivedId] = useState<string | null>(null);
   const [hashTick, setHashTick] = useState(0);
   const landedFor = useRef<string | null>(null);
   useEffect(() => {
@@ -867,6 +878,7 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
     }
     if (!found) return;
     setLandedId(target);
+    setArrivedId(target);
     const raf = requestAnimationFrame(() => {
       // Only the copy that is on screen (the other layout is display:none).
       const el = Array.from(
@@ -936,6 +948,18 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
     setDraft((d) => (isEditorEmpty(d) ? prefill.html : d));
     setFocusKey(prefill.key);
   }, [prefill]);
+
+  // "Reply to <first name>": the box gets "@<them> " and takes the focus.
+  const replyTo = useCallback(
+    (c: CommentItem) => {
+      const person = replyTarget(c);
+      if (!person) return;
+      setDraft((d) => replyDraft(d, person));
+      setFocusKey(Date.now());
+      trackUsage(c.id === arrivedId ? COMMENT_REPLY_ARRIVED_MARK : COMMENT_REPLY_MARK, brand);
+    },
+    [arrivedId, brand],
+  );
 
   const handoffLabel = onHandoff ? composerHandoffLabel(handoff) : null;
 
@@ -1190,6 +1214,8 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
           comment={item}
           brand={brand}
           landed={landedId === item.id}
+          arrived={arrivedId === item.id}
+          onReply={replyTo}
           editingId={editingId}
           editDraft={editDraft}
           setEditDraft={setEditDraft}
@@ -1373,12 +1399,17 @@ interface CommentRowProps {
   onResolve: (c: CommentItem, resolved: boolean) => void;
   /** The comment a notification link pointed at — flashed for a few seconds. */
   landed?: boolean;
+  /** Same comment, for the whole visit: its Reply shows without hovering. */
+  arrived?: boolean;
+  onReply?: (c: CommentItem) => void;
 }
 
 function CommentRow({
   comment: c,
   brand,
   landed = false,
+  arrived = false,
+  onReply,
   editingId,
   editDraft,
   setEditDraft,
@@ -1394,6 +1425,7 @@ function CommentRow({
   const resolved = !!c.resolvedAt;
   const open = isOpenNote(c);
   const saved = !c.id.startsWith("temp-");
+  const replyPerson = onReply ? replyTarget(c) : null;
   return (
     <div
       className={cn(
@@ -1453,6 +1485,22 @@ function CommentRow({
                     Delete
                   </button>
                 </span>
+              )}
+              {replyPerson && (
+                <button
+                  type="button"
+                  data-testid="comment-reply"
+                  onClick={() => onReply?.(c)}
+                  className={cn(
+                    "inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-opacity",
+                    arrived
+                      ? "rounded-full border border-border px-2 py-0.5 hover:bg-accent"
+                      : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                  )}
+                >
+                  <ReplyIcon className="size-3" />
+                  {replyLabel(replyPerson)}
+                </button>
               )}
               {/* An open pinned note shows its check all the time — it's a
                   to-do. Plain comments and done notes offer it on hover. */}
