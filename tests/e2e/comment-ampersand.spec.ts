@@ -32,7 +32,7 @@ test("comments with & read as & in notifications and My Work", async ({ page }) 
     // Assigned to me, so the comment shows under My Work → Recent comments.
     await sql`
       UPDATE production_items
-      SET editor_user_id = (SELECT id FROM users WHERE email = 'e2e@local.test')
+      SET status = 'Assigned', editor_user_id = (SELECT id FROM users WHERE email = 'e2e@local.test')
       WHERE id = ${id}`;
 
     const posted = await page.request.post(`/api/production-items/${id}/comments`, {
