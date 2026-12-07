@@ -10,7 +10,7 @@ import {
   type MyWorkSplit,
   type ReviewLanes,
 } from "./split";
-import { htmlToPlainText } from "@/lib/comments/sanitize";
+import { commentText } from "@/lib/comments/sanitize";
 import { rowNews, type RowNews } from "./news";
 import { publishRanks } from "./publish-order";
 import { buildMyWorkDigest, DIGEST_WINS, previousDigestSend, type DigestWin } from "./digest";
@@ -202,7 +202,7 @@ export async function getRowNews(userId: string, itemIds: string[]): Promise<Map
     const b = sendBackBy.get(id);
     const h = handedBy.get(id);
     const news = rowNews({
-      lastComment: c ? { author: firstName(c.name), text: htmlToPlainText(c.body), at: new Date(c.at) } : null,
+      lastComment: c ? { author: firstName(c.name), text: commentText(c.body), at: new Date(c.at) } : null,
       lastSendBack: b ? { by: firstName(b.name), at: new Date(b.at) } : null,
       lastHandedTo: h ? { by: firstName(h.name), at: new Date(h.at) } : null,
       myLastAt: mineBy.get(id) ?? null,
