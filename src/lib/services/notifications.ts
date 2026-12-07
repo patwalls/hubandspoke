@@ -1,6 +1,7 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  contentComments,
   notifications,
   productionItems,
   users,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/email";
 import { enqueue } from "@/jobs/enqueue";
 import { postPath } from "@/lib/notifications/comment-link";
+import { commentText } from "@/lib/comments/sanitize";
 
 type EnqueueInput = {
   userId: string;
@@ -38,6 +40,51 @@ type EnqueueInput = {
 };
 
 export const ASSIGNMENT_FOLD_WINDOW_MS = 10 * 60 * 1000;
+
+/** How far back a comment can be and still be what a reply answers. */
+export const REPLIED_TO_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * The recipient's own latest comment on the same post, written before this
+ * one (and within REPLIED_TO_WINDOW_MS of it) — what the comment most likely
+ * answers. The comment/mention email quotes it above the reply
+ * (mentions-land M3). Comments are flat, so "the last thing you said here"
+ * is the thread. Null when they never commented there.
+ */
+export async function repliedToFor(
+  recipientUserId: string,
+  commentId: string,
+): Promise<string | null> {
+  const [comment] = await db
+    .select({
+      contentItemId: contentComments.contentItemId,
+      createdAt: contentComments.createdAt,
+    })
+    .from(contentComments)
+    .where(eq(contentComments.id, commentId))
+    .limit(1);
+  if (!comment) return null;
+
+  const [prev] = await db
+    .select({ body: contentComments.body })
+    .from(contentComments)
+    .where(
+      and(
+        eq(contentComments.contentItemId, comment.contentItemId),
+        eq(contentComments.userId, recipientUserId),
+        lt(contentComments.createdAt, comment.createdAt),
+        gt(
+          contentComments.createdAt,
+          new Date(comment.createdAt.getTime() - REPLIED_TO_WINDOW_MS),
+        ),
+      ),
+    )
+    .orderBy(desc(contentComments.createdAt))
+    .limit(1);
+  if (!prev) return null;
+  const text = commentText(prev.body).trim();
+  return text || null;
+}
 
 function appBaseUrl(): string {
   // NEXTAUTH_URL is the single env that's already set everywhere the app runs
@@ -216,6 +263,10 @@ export async function sendEmailForNotification(
   }
 
   const payload = row.payload as NotificationPayload;
+  const repliedTo =
+    (payload.kind === "comment" || payload.kind === "mention") && row.commentId
+      ? await repliedToFor(row.userId, row.commentId)
+      : null;
   if (payload.kind === "assigned") {
     await sendAssignmentEmail({
       to: recipient.email,
@@ -232,6 +283,7 @@ export async function sendEmailForNotification(
       commentAuthor: payload.authorName || assignerName,
       commentBody: payload.excerpt,
       itemUrl: url,
+      repliedTo,
     });
   } else if (payload.kind === "mention") {
     await sendMentionEmail({
@@ -241,6 +293,7 @@ export async function sendEmailForNotification(
       commentAuthor: payload.authorName || assignerName,
       commentBody: payload.excerpt,
       itemUrl: url,
+      repliedTo,
     });
   }
 

@@ -6,11 +6,13 @@ vi.mock("@/jobs/enqueue", () => ({ enqueue: vi.fn(async () => {}) }));
 import { enqueue } from "@/jobs/enqueue";
 import { db } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
-import { createTestProductionItem, createTestUser } from "@/test/factories";
+import { createTestComment, createTestProductionItem, createTestUser } from "@/test/factories";
 import {
   ASSIGNMENT_FOLD_WINDOW_MS,
   enqueueNotification,
   notifyAssignedOnCreate,
+  REPLIED_TO_WINDOW_MS,
+  repliedToFor,
 } from "./notifications";
 
 const enqueueMock = vi.mocked(enqueue);
@@ -157,5 +159,28 @@ describe("notifyAssignedOnCreate — a post born assigned tells its editor", () 
       await notifyAssignedOnCreate({ editorUserId: null, actorUserId: curator.id, contentItemId: item.id, title: "t" }),
     ).toBe("none");
     expect(enqueueMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("repliedToFor — the comment a reply answers (mentions-land M3)", () => {
+  const at = (msAgo: number) => new Date(Date.now() - msAgo);
+
+  it("returns the recipient's latest earlier comment on the post, as real text", async () => {
+    const { editor, curator, item } = await setup();
+    await createTestComment({ contentItemId: item.id, userId: editor.id, body: "<p>first</p>", createdAt: at(3 * 3600_000) });
+    await createTestComment({ contentItemId: item.id, userId: editor.id, body: "<p>Hook &amp; cut ready?</p>", createdAt: at(2 * 3600_000) });
+    const reply = await createTestComment({ contentItemId: item.id, userId: curator.id, body: "<p>@Editor yes</p>", createdAt: at(3600_000) });
+    expect(await repliedToFor(editor.id, reply.id)).toBe("Hook & cut ready?");
+  });
+
+  it("ignores later comments, other people's, other posts', and ones past the window", async () => {
+    const { editor, curator, item } = await setup();
+    const other = await createTestProductionItem({});
+    await createTestComment({ contentItemId: item.id, userId: editor.id, body: "old", createdAt: at(REPLIED_TO_WINDOW_MS + 3600_000) });
+    await createTestComment({ contentItemId: other.id, userId: editor.id, body: "elsewhere", createdAt: at(7200_000) });
+    await createTestComment({ contentItemId: item.id, userId: curator.id, body: "mine", createdAt: at(5400_000) });
+    const reply = await createTestComment({ contentItemId: item.id, userId: curator.id, body: "@Editor ping", createdAt: at(3600_000) });
+    await createTestComment({ contentItemId: item.id, userId: editor.id, body: "after", createdAt: at(60_000) });
+    expect(await repliedToFor(editor.id, reply.id)).toBeNull();
   });
 });
