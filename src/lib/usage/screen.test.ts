@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { screenFor, isValidMark } from "./screen";
+import { screenFor, isValidMark, viewKey } from "./screen";
 
 describe("screenFor", () => {
   it("collapses the brand slug and keeps it separately", () => {
@@ -58,5 +58,24 @@ describe("isValidMark", () => {
     expect(isValidMark("whats-new:click:2026-10-21-whats-new")).toBe(true);
     expect(isValidMark("hello world")).toBe(false);
     expect(isValidMark("x".repeat(200))).toBe(false);
+  });
+});
+
+describe("viewKey", () => {
+  it("ignores params the server drops (dashboard filters, list sort/search)", () => {
+    // Regression: the tracker compared raw URLs, so every dashboard filter pick
+    // recorded another "/[brand]" view.
+    expect(viewKey("/starter-story", "?viewType=monthly&startDate=2026-11-01")).toBe(
+      viewKey("/starter-story", ""),
+    );
+    expect(viewKey("/matg/content", "?sort=views&dir=desc&q=hook")).toBe(viewKey("/matg/content"));
+  });
+
+  it("changes with the route, the brand, a kept tab or an opened dialog", () => {
+    const base = viewKey("/starter-story/content/1a2b3c4d-1111-2222-3333-444455556666");
+    expect(viewKey("/starter-story/content/1a2b3c4d-1111-2222-3333-444455556666", "?tab=derivatives")).not.toBe(base);
+    expect(viewKey("/matg/content/1a2b3c4d-1111-2222-3333-444455556666")).not.toBe(base);
+    expect(viewKey("/starter-story/queue", "?clip=abc")).not.toBe(viewKey("/starter-story/queue"));
+    expect(viewKey("/starter-story/production")).not.toBe(viewKey("/starter-story"));
   });
 });

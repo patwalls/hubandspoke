@@ -63,6 +63,17 @@ export function screenFor(pathname: string, search = ""): Screen {
   return { screen: kept.length ? `${path}?${kept.join("&")}` : path, brand };
 }
 
+/**
+ * What makes a landing a NEW view: the screen + brand the server would store.
+ * The client tracker skips a URL change whose key is unchanged, so a filter,
+ * sort or search param (dropped by screenFor) never records another visit —
+ * only a new route, brand, kept tab or opened dialog does.
+ */
+export function viewKey(pathname: string, search = ""): string {
+  const { screen, brand } = screenFor(pathname, search);
+  return `${brand ?? ""}|${screen}`;
+}
+
 /** A non-route mark (`modal:clip-editor`, `whats-new:click:<id>`) — same shape rules. */
 export function isValidMark(mark: string): boolean {
   return /^[a-z][a-z0-9:_./?=&[\]-]{0,119}$/i.test(mark);
