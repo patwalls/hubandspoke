@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import {
   renderDailyScorecardEmail,
 } from "@/lib/email-templates/daily-scorecard";
+import { renderCommentEmail } from "@/lib/email-templates/comment-email";
 import type { ScorecardData } from "@/lib/services/scorecard";
 import type { AiSpendSpike } from "@/lib/services/ai-spend";
 
@@ -113,84 +114,25 @@ export async function sendAssignmentEmail(opts: {
   });
 }
 
-export async function sendCommentEmail(opts: {
+type CommentEmailOpts = {
   to: string;
   name?: string | null;
   itemTitle: string | null;
   commentAuthor: string | null;
   commentBody: string;
   itemUrl: string;
-}) {
-  const greeting = opts.name ? `Hi ${opts.name},` : "Hi,";
-  const title = opts.itemTitle || "(Untitled)";
-  const author = opts.commentAuthor || "A teammate";
-  const excerpt = opts.commentBody.length > 400
-    ? opts.commentBody.slice(0, 400) + "…"
-    : opts.commentBody;
-  const subject = `${author} commented on "${title}"`;
-  return sendMail({
-    to: opts.to,
-    subject: subject,
-    text: [
-      greeting,
-      "",
-      `${author} commented on "${title}":`,
-      "",
-      excerpt,
-      "",
-      opts.itemUrl,
-      "",
-      "— Hub & Spoke",
-    ].join("\n"),
-    html: `
-      <p>${greeting}</p>
-      <p><strong>${escapeHtml(author)}</strong> commented on <strong>${escapeHtml(title)}</strong>:</p>
-      <blockquote style="margin:16px 0;padding:10px 14px;border-left:3px solid #d4d4d4;background:#fafafa;color:#333;white-space:pre-wrap;">${escapeHtmlWithBreaks(excerpt)}</blockquote>
-      <p><a href="${opts.itemUrl}" style="background:#16a34a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;">Reply in Hub &amp; Spoke</a></p>
-      <p style="color:#666;font-size:12px;">Or paste this link into your browser: <br/><a href="${opts.itemUrl}">${opts.itemUrl}</a></p>
-      <p style="color:#999;font-size:12px;">— Hub &amp; Spoke</p>
-    `,
-  });
+  /** The recipient's own earlier comment this one answers (mentions-land M3). */
+  repliedTo?: string | null;
+};
+
+export async function sendCommentEmail(opts: CommentEmailOpts) {
+  const { to, ...rest } = opts;
+  return sendMail({ to, ...renderCommentEmail({ kind: "comment", ...rest }) });
 }
 
-export async function sendMentionEmail(opts: {
-  to: string;
-  name?: string | null;
-  itemTitle: string | null;
-  commentAuthor: string | null;
-  commentBody: string;
-  itemUrl: string;
-}) {
-  const greeting = opts.name ? `Hi ${opts.name},` : "Hi,";
-  const title = opts.itemTitle || "(Untitled)";
-  const author = opts.commentAuthor || "A teammate";
-  const excerpt = opts.commentBody.length > 400
-    ? opts.commentBody.slice(0, 400) + "…"
-    : opts.commentBody;
-  const subject = `${author} mentioned you on "${title}"`;
-  return sendMail({
-    to: opts.to,
-    subject: subject,
-    text: [
-      greeting,
-      "",
-      `${author} mentioned you on "${title}":`,
-      "",
-      excerpt,
-      "",
-      opts.itemUrl,
-      "",
-      "— Hub & Spoke",
-    ].join("\n"),
-    html: `
-      <p>${greeting}</p>
-      <p><strong>${escapeHtml(author)}</strong> mentioned you on <strong>${escapeHtml(title)}</strong>:</p>
-      <blockquote style="margin:16px 0;padding:10px 14px;border-left:3px solid #16a34a;background:#f6fbf7;color:#333;white-space:pre-wrap;">${escapeHtmlWithBreaks(excerpt)}</blockquote>
-      <p><a href="${opts.itemUrl}" style="background:#16a34a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;">Reply in Hub &amp; Spoke</a></p>
-      <p style="color:#666;font-size:12px;">Or paste this link into your browser: <br/><a href="${opts.itemUrl}">${opts.itemUrl}</a></p>
-      <p style="color:#999;font-size:12px;">— Hub &amp; Spoke</p>
-    `,
-  });
+export async function sendMentionEmail(opts: CommentEmailOpts) {
+  const { to, ...rest } = opts;
+  return sendMail({ to, ...renderCommentEmail({ kind: "mention", ...rest }) });
 }
 
 function escapeHtml(s: string): string {
@@ -200,14 +142,6 @@ function escapeHtml(s: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-}
-
-// Same as escapeHtml, but also turns newlines into <br /> tags so the email
-// HTML preserves the line breaks the author typed. `white-space:pre-wrap`
-// alone isn't enough — Gmail and many other clients strip that style on
-// inline elements, collapsing the comment onto one line.
-function escapeHtmlWithBreaks(s: string): string {
-  return escapeHtml(s).replace(/\r\n|\r|\n/g, "<br />");
 }
 
 export async function sendInviteEmail(opts: {

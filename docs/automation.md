@@ -2194,6 +2194,10 @@ Regression guard: `src/lib/services/underlord-auto-fire.regression.test.ts` grep
     notification is created and again at send time (2026-10-28)
   - A comment / mention email links to the comment itself (`/<brand>/content/<id>#comment-<commentId>`,
     `postPath()` in `src/lib/notifications/comment-link.ts`); assignments and wins link to the post (2026-12-06, mentions-land M1)
+  - A comment / mention that answers the recipient's own earlier comment on the post (their latest one before it,
+    within 14 days — `repliedToFor()`) quotes it first ("You wrote: …", then "<author> replied:"), so the email
+    reads as the conversation (2026-12-07, mentions-land M3; 51 of 97 emailed mentions in 30 days were such replies).
+    Template: `src/lib/email-templates/comment-email.ts` (unit-tested)
   - `resolveEditor()` (`src/lib/services/assignees.ts`) never assigns new
     work to a deactivated user; a stale format/brand default falls back to
     unassigned
