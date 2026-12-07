@@ -7,7 +7,7 @@ import { contentComments, productionItems, users } from "@/lib/db/schema";
 import { getMyWork, getRowNews, getStatusSinceMany } from "@/lib/my-work/queries";
 import { sortByLongestWait, waitingFor } from "@/lib/my-work/waiting";
 import { ago, previewText, type RowNews } from "@/lib/my-work/news";
-import { htmlToPlainText } from "@/lib/comments/sanitize";
+import { commentText } from "@/lib/comments/sanitize";
 import { cn } from "@/lib/utils";
 import { statusClassWithPalette } from "@/lib/badge-colors";
 import { getAllStatusPalettes, getBrandStatuses } from "@/lib/db/brand-statuses";
@@ -241,7 +241,7 @@ export default async function MyWorkPage() {
                     </span>
                   </div>
                   <p className="text-sm text-foreground line-clamp-2 mt-0.5">
-                    {previewText(htmlToPlainText(c.body))}
+                    {previewText(commentText(c.body))}
                   </p>
                 </Link>
               </li>

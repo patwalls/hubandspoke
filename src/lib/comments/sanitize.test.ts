@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { commentText, htmlToPlainText } from "./sanitize";
+import { commentExcerpt, commentText, htmlToPlainText } from "./sanitize";
 
 describe("commentText", () => {
   // The In Production peek showed "Review &amp; publish." — htmlToPlainText
@@ -14,5 +14,18 @@ describe("commentText", () => {
   });
   it("keeps paragraphs as lines", () => {
     expect(commentText("<p>one</p><p>two &amp; three</p>")).toBe("one\ntwo & three");
+  });
+});
+
+describe("commentExcerpt", () => {
+  // Mention emails, the bell and /notifications read "Review &amp; publish"
+  // on every hand-in: the stored excerpt was escaped and each sink escaped again.
+  it("stores real characters, not entities", () => {
+    const body = '<p><span class="mention" data-id="u1">@Sam</span> Review &amp; publish. 5 &lt; 6</p>';
+    expect(commentExcerpt(body)).toBe("@Sam Review & publish. 5 < 6");
+  });
+  it("puts the timecode label first and caps at 240", () => {
+    expect(commentExcerpt("<p>cut here &amp; there</p>", "at 0:45")).toBe("at 0:45: cut here & there");
+    expect(commentExcerpt(`<p>${"a".repeat(300)}</p>`)).toHaveLength(240);
   });
 });

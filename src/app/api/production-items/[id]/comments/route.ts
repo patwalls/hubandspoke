@@ -5,7 +5,7 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { requireSession } from "@/lib/auth-guards";
 import { enqueueNotification } from "@/lib/services/notifications";
 import { isHandoffNoteRecipient } from "@/lib/handoff/pick";
-import { htmlToPlainText, sanitizeCommentHtml } from "@/lib/comments/sanitize";
+import { commentExcerpt, htmlToPlainText, sanitizeCommentHtml } from "@/lib/comments/sanitize";
 import {
   extractMentionUserIds,
   isMentionOnly,
@@ -147,9 +147,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     // Notify @-mentioned users first (higher priority than the generic comment
     // notification). Self-notification is filtered inside enqueueNotification.
-    const excerpt = (
-      atSeconds !== null ? `at ${formatTimecode(atSeconds)}: ${plain}` : plain
-    ).slice(0, 240);
+    const excerpt = commentExcerpt(
+      sanitized,
+      atSeconds !== null ? `at ${formatTimecode(atSeconds)}` : null,
+    );
     const authorName = user?.name || user?.email || null;
     const mentionIds = new Set(extractMentionUserIds(sanitized));
     const mentionOnly = isMentionOnly(sanitized);

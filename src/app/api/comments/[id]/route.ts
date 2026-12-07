@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { contentComments, productionItems, users } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "@/lib/auth-guards";
-import { htmlToPlainText, sanitizeCommentHtml } from "@/lib/comments/sanitize";
+import { commentExcerpt, htmlToPlainText, sanitizeCommentHtml } from "@/lib/comments/sanitize";
 import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
 import { enqueueNotification } from "@/lib/services/notifications";
 
@@ -88,7 +88,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           .from(productionItems)
           .where(eq(productionItems.id, previous.contentItemId))
           .limit(1);
-        const excerpt = plain.slice(0, 240);
+        const excerpt = commentExcerpt(sanitized);
         const authorName = user?.name || user?.email || null;
         for (const mentionedId of added) {
           void enqueueNotification({

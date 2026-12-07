@@ -126,11 +126,22 @@ export function decodeEntities(text: string): string {
 }
 
 /**
- * A comment as text for React to render (peek, My Work previews). React
- * escapes on its own, so the entities htmlToPlainText keeps would show up
- * literally ("Review &amp; publish"). Never put this into raw HTML (emails):
- * those sinks use htmlToPlainText, which stays escaped.
+ * A comment as real text (peek, My Work previews, notification excerpts).
+ * React escapes on its own, and the comment/mention emails run it through
+ * their own escapeHtml, so the entities htmlToPlainText keeps would show up
+ * literally ("Review &amp; publish"). Raw HTML sinks must escape it themselves.
  */
 export function commentText(html: string): string {
   return decodeEntities(htmlToPlainText(html));
+}
+
+/**
+ * The excerpt a comment/mention notification carries (bell, /notifications,
+ * the email's quote) — real characters, never entities: every sink escapes
+ * on its own. Until 2026-12-07 it was htmlToPlainText's escaped text, so the
+ * daily "Review & publish" hand-in mentions read "Review &amp; publish".
+ */
+export function commentExcerpt(html: string, prefix?: string | null): string {
+  const text = commentText(html);
+  return (prefix ? `${prefix}: ${text}` : text).slice(0, 240);
 }
