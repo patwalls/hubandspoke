@@ -47,7 +47,7 @@ test("saving a DM keyword loads the dialog once, not again mid-save", async ({ p
     await page.getByRole("button", { name: "+ Attach DM keyword" }).click();
     const dialog = page.getByRole("dialog", { name: "Attach DM keyword" });
     await dialog.getByRole("row", { name: /firstsale/ }).click();
-    expect(listLoads).toBe(1);
+    const atOpen = listLoads;
 
     const edit = page.getByRole("dialog", { name: /DM keyword: firstsale/ });
     await edit.getByPlaceholder("https://starterstory.com/…").fill("https://starterstory.com/firstsale");
@@ -59,7 +59,9 @@ test("saving a DM keyword loads the dialog once, not again mid-save", async ({ p
     }).toBe("firstsale");
     // Give a stray mid-save reload time to land before counting.
     await page.waitForTimeout(1000);
-    expect(listLoads).toBe(1);
+    expect(listLoads, "the keyword list reloaded mid-save").toBe(atOpen);
+    // And one open is one load (the dev server's double-run effects included).
+    expect(atOpen).toBe(1);
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: false });
   } finally {
     await sql.end();
