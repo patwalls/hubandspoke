@@ -198,9 +198,22 @@ export function AttachDmKeywordDialog({
     }
   }, [currentSlug, smartDest, rebrandly, brand]);
 
-  // Fetch on every open so click counts + last_clicked_at stay fresh.
+  // Fetch on every open so click counts + last_clicked_at stay fresh — on the
+  // closed→open edge only. A save changes `currentSlug` (so `loadLinks`) while
+  // the dialog is still open: the caller's onSaved updates the post, then
+  // rewrites its caption over the network, and only then do we close. Keyed
+  // on the callbacks alone, the effect ran again in that window — the list
+  // refetched, the dialog flashed back to "Loading…" and re-asked for the
+  // suggestion just before closing. The ref also keeps React's dev
+  // double-run from loading twice.
+  const loadedForOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      loadedForOpen.current = false;
+      return;
+    }
+    if (loadedForOpen.current) return;
+    loadedForOpen.current = true;
     setSelectedSlug(null);
     setDestination("");
     setNewSlug("");
