@@ -21,7 +21,7 @@ describe("commentExcerpt", () => {
   // Mention emails, the bell and /notifications read "Review &amp; publish"
   // on every hand-in: the stored excerpt was escaped and each sink escaped again.
   it("stores real characters, not entities", () => {
-    const body = '<p><span class="mention" data-id="u1">@Sam</span> Review &amp; publish. 5 &lt; 6</p>';
+    const body = '<p><span data-type="mention" data-id="u1">@Sam</span> Review &amp; publish. 5 &lt; 6</p>';
     expect(commentExcerpt(body)).toBe("@Sam Review & publish. 5 < 6");
   });
   it("puts the timecode label first and caps at 240", () => {

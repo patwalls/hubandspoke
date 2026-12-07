@@ -37,7 +37,7 @@ test("comments with & read as & in notifications and My Work", async ({ page }) 
 
     const posted = await page.request.post(`/api/production-items/${id}/comments`, {
       data: {
-        body: `<p><span class="mention" data-id="${rita.id}">@Rita Reviewer</span> Review &amp; publish. 5 &lt; 6</p>`,
+        body: `<p><span data-type="mention" data-id="${rita.id}">@Rita Reviewer</span> Review &amp; publish. 5 &lt; 6</p>`,
       },
     });
     expect(posted.ok(), await posted.text()).toBeTruthy();
