@@ -2,7 +2,8 @@ import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 
 // Saving a DM keyword changes the post's keyword while the dialog is still
-// open (the save awaits the post's own update before closing). The dialog's
+// open (the save awaits the post's update and the caption rewrite before
+// closing). The dialog's
 // "fetch on open" effect depended on the current keyword, so it ran again
 // mid-save: the keyword list refetched, the dialog flashed back to "Loading…"
 // and asked for the suggested destination a second time before it closed
@@ -24,6 +25,13 @@ test("saving a DM keyword loads the dialog once, not again mid-save", async ({ p
     expect(res.ok(), await res.text()).toBeTruthy();
     const id = (await res.json()).id as string;
     await sql`UPDATE production_items SET status = 'Ready To Publish', enrichment_completed_at = now() WHERE id = ${id}`;
+    // A caption that names the old keyword: the save then also rewrites the
+    // caption (a second network save) before the dialog closes, which is the
+    // window the dialog used to reload in.
+    const caption = `Built an app in a week ${stamp}.\n\n👇 Comment “SIDEHUSTLE” and I'll DM you the playbook.`;
+    await sql`
+      INSERT INTO content_drafts (production_item_id, version, is_current, content, field_schema_snapshot, generated_by)
+      VALUES (${id}, 1, true, ${sql.json({ caption })}, ${sql.json({ version: 1, fields: [] })}, 'user')`;
 
     const link = (slug: string) => ({
       slug, destinationUrl: "https://starterstory.com/x", clicksCount: 0, lastClickedAt: null, tag: "dm",
@@ -43,6 +51,7 @@ test("saving a DM keyword loads the dialog once, not again mid-save", async ({ p
       await popup.getByRole("button", { name: "Got it" }).click();
     });
     await page.goto(`/starter-story/content/${id}`);
+    await expect(page.getByText("SIDEHUSTLE", { exact: false }).first()).toBeVisible({ timeout: 15_000 });
     await page.getByTitle("ManyChat DM keyword for this post's auto-reply flow").click();
     await page.getByRole("button", { name: "+ Attach DM keyword" }).click();
     const dialog = page.getByRole("dialog", { name: "Attach DM keyword" });
@@ -52,6 +61,7 @@ test("saving a DM keyword loads the dialog once, not again mid-save", async ({ p
     const edit = page.getByRole("dialog", { name: /DM keyword: firstsale/ });
     await edit.getByPlaceholder("https://starterstory.com/…").fill("https://starterstory.com/firstsale");
     await edit.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Caption now says FIRSTSALE")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole("dialog", { name: /DM keyword/ })).toHaveCount(0, { timeout: 10_000 });
     await expect.poll(async () => {
       const [item] = await sql`SELECT short_link_slug FROM production_items WHERE id = ${id}`;
