@@ -52,6 +52,11 @@ test("comments with & read as & in notifications and My Work", async ({ page }) 
       })
       .toBe("@Rita Reviewer Review & publish. 5 < 6");
 
+    // My Work lists comments from other people on my posts: Rita answers.
+    await sql`
+      INSERT INTO content_comments (content_item_id, user_id, body, created_at)
+      VALUES (${id}, ${rita.id}, '<p>Published &amp; linked. 5 &lt; 6</p>', now())`;
+
     await page.goto("/my-work");
     await page.waitForLoadState("networkidle");
     const popup = page.getByRole("dialog", { name: "What's new" });
@@ -60,7 +65,7 @@ test("comments with & read as & in notifications and My Work", async ({ page }) 
       await expect(popup).toBeHidden();
     }
     const recent = page.getByRole("heading", { name: "Recent comments" }).locator("xpath=../..");
-    await expect(recent).toContainText("Review & publish. 5 < 6");
+    await expect(recent).toContainText("Published & linked. 5 < 6");
     await expect(recent).not.toContainText("&amp;");
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
   } finally {
