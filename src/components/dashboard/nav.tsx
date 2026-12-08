@@ -24,6 +24,7 @@ import {
 import { ContentBackNav } from "@/components/dashboard/production-run-nav";
 import { FormatBackNav } from "@/components/dashboard/format-run-nav";
 import { QueueTabMenu } from "@/components/dashboard/queue-tab-menu";
+import { NavLinkPending } from "@/components/dashboard/nav-link-pending";
 import { BrandAvatar as BrandAvatarChip } from "@/components/ui/brand-avatar";
 
 // Brand shape passed down from the (server) layout — mirrors BrandListEntry
@@ -564,7 +565,7 @@ export function SectionTabs({
               href={tab.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "px-3 py-1.5 rounded-md text-sm transition-colors whitespace-nowrap shrink-0",
+                "relative px-3 py-1.5 rounded-md text-sm transition-colors whitespace-nowrap shrink-0",
                 isActive
                   ? "bg-card text-foreground font-medium shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
@@ -580,6 +581,7 @@ export function SectionTabs({
                   {readyCount}
                 </span>
               ) : null}
+              <NavLinkPending brand={currentBrand} />
             </Link>
           );
           return queueMenu ? (
