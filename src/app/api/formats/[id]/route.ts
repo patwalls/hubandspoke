@@ -15,6 +15,7 @@ import {
   computeProvenStatusForBrand,
   staleProvenStatus,
 } from "@/lib/services/format-proven";
+import { formatSiblings, type FormatSibling } from "@/lib/formats/format-siblings";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -86,6 +87,13 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     const avgViews = itemsWithViews.length
       ? Math.round(totalViews / itemsWithViews.length)
       : 0;
+
+    // format-copy M4: the same format in other brands. Fail-soft — the page
+    // works without it.
+    const siblings: FormatSibling[] = await formatSiblings(format).catch((err) => {
+      console.error("format siblings failed:", err);
+      return [];
+    });
 
     let lastPublished: string | null = null;
     publishedItems.forEach((i) => {
@@ -191,6 +199,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
         avgViews,
         lastPublished,
       },
+      siblings,
     });
   } catch (error) {
     console.error("Error fetching format detail:", error);
