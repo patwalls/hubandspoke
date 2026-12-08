@@ -28,7 +28,10 @@ test("a nav tab shows it is loading while its page is on the way", async ({ page
     const since = new Date();
     await queue.click();
     await expect(bar).toHaveAttribute("data-pending", "true");
-    await expect(bar).toHaveCSS("opacity", "1", { timeout: 2_000 });
+    // It fades in after 200 ms, then pulses (opacity 0.5..1).
+    await expect
+      .poll(() => bar.evaluate((el) => Number(getComputedStyle(el).opacity)), { timeout: 2_000 })
+      .toBeGreaterThan(0.4);
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
 
     await expect(page).toHaveURL(/\/starter-story\/queue$/, { timeout: 15_000 });
