@@ -531,6 +531,10 @@ For each task below: **Trigger · Files · Inputs · Outputs · Downstream · Ru
   `uniq_production_items_account_platform_content_id`. Stamps
   `accounts.lastContentSyncAt` on success, `lastContentSyncError` on
   failure. Writes `syncLogs` with `sync_type=account-content-sync:<platform>`.
+- **Handles pasted as URLs (2026-12-08):** the handle sent to SC goes through
+  `handleFromProfileUrl` (`src/lib/platform-url.ts`), so an Instagram / TikTok /
+  X / Threads / YouTube account stored as `https://…/<name>` syncs as `<name>`
+  instead of failing every run with SC 400 "provide a handle, not a url".
 - **Facebook share links (2026-11-09):** before fetching, a `facebook` sync runs
   `reconcileFacebookShareLinks` (`src/lib/services/facebook-share-links.ts`) on rows
   saved with a `facebook.com/share/…` link and no `platform_content_id`, up to 40 per

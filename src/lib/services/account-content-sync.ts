@@ -42,6 +42,7 @@ import {
   extractContentId,
   facebookPostParam,
   looseUrlKey,
+  handleFromProfileUrl,
 } from "@/lib/platform-url";
 import {
   pairByPublishTime,
@@ -1400,6 +1401,9 @@ export async function syncAccountContent(
       : opts.mode;
   const maxPages =
     opts.maxPages ?? (effectiveMode === "backfill" ? 50 : 1);
+  // A handle pasted as a profile URL gets SC 400 "provide a handle, not a
+  // url" on every run (prod 2026-12-08) — send the bare handle instead.
+  const handle = handleFromProfileUrl(row.handle);
 
   try {
     // Fan out per platform. YouTube yields two passes (long + shorts) under
@@ -1411,7 +1415,7 @@ export async function syncAccountContent(
 
     switch (row.platform) {
       case "youtube": {
-        const long = await fetchYouTubeLong(row.handle, maxPages);
+        const long = await fetchYouTubeLong(handle, maxPages);
         fetched.push(...long.items);
         credits += long.credits;
         pages += long.credits; // 1 page per credit for the long endpoint
@@ -1421,8 +1425,8 @@ export async function syncAccountContent(
         try {
           const shorts =
             effectiveMode === "backfill"
-              ? await fetchYouTubeShortsBackfill(row.handle)
-              : await fetchYouTubeShortsLatest(row.handle);
+              ? await fetchYouTubeShortsBackfill(handle)
+              : await fetchYouTubeShortsLatest(handle);
           fetched.push(...shorts.items);
           credits += shorts.credits;
         } catch (err) {
@@ -1432,7 +1436,7 @@ export async function syncAccountContent(
         // Third pass: community posts. Same rule as shorts — a failure here
         // keeps what the other two passes already fetched.
         try {
-          const community = await fetchYouTubeCommunityLatest(row.handle);
+          const community = await fetchYouTubeCommunityLatest(handle);
           fetched.push(...community.items);
           credits += community.credits;
         } catch (err) {
@@ -1443,7 +1447,7 @@ export async function syncAccountContent(
         break;
       }
       case "instagram": {
-        const r = await fetchInstagramPostsPaged(row.handle, maxPages);
+        const r = await fetchInstagramPostsPaged(handle, maxPages);
         fetched.push(...r.items);
         credits += r.credits;
         pages += r.credits;
@@ -1455,7 +1459,7 @@ export async function syncAccountContent(
         await reconcileShortPostLinks(accountId, "tiktok").catch((err) => {
           console.error("[short-post-links] sweep failed", err);
         });
-        const r = await fetchTikTokVideosPaged(row.handle, maxPages);
+        const r = await fetchTikTokVideosPaged(handle, maxPages);
         fetched.push(...r.items);
         credits += r.credits;
         pages += r.credits;
@@ -1497,14 +1501,14 @@ export async function syncAccountContent(
         break;
       }
       case "x": {
-        const r = await fetchXTweetsLatest(row.handle);
+        const r = await fetchXTweetsLatest(handle);
         fetched.push(...r.items);
         credits += r.credits;
         pages += 1;
         break;
       }
       case "threads": {
-        const r = await fetchThreadsLatest(row.handle);
+        const r = await fetchThreadsLatest(handle);
         fetched.push(...r.items);
         credits += r.credits;
         pages += 1;

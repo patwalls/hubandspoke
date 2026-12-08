@@ -3,6 +3,7 @@ import {
   canonicalFacebookPostUrl,
   canonicalShortLinkTarget,
   derivePlatformContentId,
+  handleFromProfileUrl,
   isShortPostLink,
   isFacebookShareLink,
   looseUrlKey,
@@ -253,5 +254,26 @@ describe("canonicalShortLinkTarget", () => {
     "https://www.tiktok.com/t/ZTP3REfae/",
   ])("a redirect that isn't a post (%s) gives null", (url) => {
     expect(canonicalShortLinkTarget(url)).toBeNull();
+  });
+});
+
+describe("handleFromProfileUrl", () => {
+  // Prod 2026-12-08: an Instagram account saved as a full URL failed every
+  // sync with SC 400 "You must provide a handle, not a url".
+  it("turns a pasted Instagram profile URL into the handle", () => {
+    expect(handleFromProfileUrl("https://www.instagram.com/someone/")).toBe("someone");
+    expect(handleFromProfileUrl("instagram.com/someone?igsh=abc")).toBe("someone");
+  });
+  it("handles the other handle-keyed platforms", () => {
+    expect(handleFromProfileUrl("https://www.tiktok.com/@maker")).toBe("maker");
+    expect(handleFromProfileUrl("https://x.com/founder/status/1")).toBe("founder");
+    expect(handleFromProfileUrl("https://www.threads.net/@poster")).toBe("poster");
+    expect(handleFromProfileUrl("https://www.youtube.com/@channel/videos")).toBe("channel");
+    expect(handleFromProfileUrl("https://youtube.com/c/legacy")).toBe("legacy");
+  });
+  it("leaves bare handles and other platforms' inputs alone", () => {
+    expect(handleFromProfileUrl("  someone ")).toBe("someone");
+    expect(handleFromProfileUrl("https://www.facebook.com/page")).toBe("https://www.facebook.com/page");
+    expect(handleFromProfileUrl("acme-inc")).toBe("acme-inc");
   });
 });
