@@ -12,7 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { coverImageUrl } from "@/lib/cover-image";
 import { CoverImg } from "./cover-img";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { CopyFormatToBrandDialog } from "@/components/dashboard/copy-format-to-brand-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -59,7 +60,7 @@ import { FORMAT_PLATFORMS, familyForFormat, kindForExistingFormat, kindLabelForF
 import { AddFormatDialog, AddFormatMenu } from "./add-format-dialog";
 import { SkillGuideEditor } from "./skill-guide-editor";
 import { recordVisit } from "@/lib/hooks/use-recent-items";
-import { useCanEditBrand } from "@/components/brand-access";
+import { useCanEditBrand, useEditableBrands } from "@/components/brand-access";
 import { FormatTemplatesSection } from "@/components/design-editor/format-templates-section";
 import { ClipPostRouteRow } from "@/components/clip-editor/clip-post-route-row";
 import { NewsletterTemplateSection } from "@/components/dashboard/newsletter-template-section";
@@ -255,6 +256,11 @@ const SKILL_COLLAPSE_CHARS = 4000;
 const VIEW_ONLY_TITLE = "View only — you don't have edit access to this brand";
 export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailProps) {
   const canEdit = useCanEditBrand(brand);
+  // Copy out needs edit on some OTHER brand, not this one (a creator reading
+  // another brand's format can copy it into their own).
+  const editableBrands = useEditableBrands();
+  const canCopyOut = editableBrands === "all" || editableBrands.some((s) => s !== brand);
+  const [copyOpen, setCopyOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -1177,6 +1183,9 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
 
   return (
     <div className="space-y-6">
+      {copyOpen && data?.format && (
+        <CopyFormatToBrandDialog format={data.format} fromBrand={brand} onClose={() => setCopyOpen(false)} />
+      )}
       {guidedEditOpen && data?.format && guidedKind && (
         <AddFormatDialog
           brand={brand}
@@ -1260,7 +1269,7 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
               <PencilIcon className="size-3.5" /> Edit format
             </Button>
           )}
-          {canEdit && (
+          {(canEdit || canCopyOut) && (
           <DropdownMenu>
             <DropdownMenuTrigger
               className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -1270,6 +1279,13 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
               <MoreHorizontalIcon className="size-3.5" /> Actions
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
+              {canCopyOut && data?.format && (
+                <DropdownMenuItem onClick={() => setCopyOpen(true)} data-testid="copy-format-to-brand">
+                  <CopyIcon className="size-3.5" />
+                  Copy to another brand…
+                </DropdownMenuItem>
+              )}
+              {canEdit && (
               <DropdownMenuItem
                 disabled={deleting}
                 onClick={() => setDeleteConfirmOpen(true)}
@@ -1278,6 +1294,7 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
                 <Trash2Icon className="size-3.5" />
                 {deleting ? "Deleting…" : "Delete format"}
               </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           )}
