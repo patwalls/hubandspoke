@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import {
   CheckIcon,
   CopyIcon,
   DownloadIcon,
+  Loader2Icon,
   PencilIcon,
   RefreshCwIcon,
 } from "lucide-react";
@@ -26,6 +27,11 @@ import { trackUsage } from "@/lib/usage/track";
  * For images, Copy writes the bitmap to the clipboard. For videos the
  * Clipboard API doesn't support video bytes, so Copy writes the presigned
  * URL as text instead — useful for pasting into Slack / a Notion comment.
+ *
+ * Download fetches the whole file before the browser saves it — seconds
+ * for a video — so the button spins, keeps the overlay showing, and ignores
+ * clicks until the file is saved (2026-12-08: the same person's downloads
+ * landed 0–2 s apart, the second click on a download that looked dead).
  *
  * The Resync button is optional and shown when `onResync` is provided —
  * the IG Reel simulator passes it for Descript-derived clips so editors
@@ -60,6 +66,9 @@ export function MediaActions({
 }) {
   const [copied, setCopied] = useState(false);
   const [resyncing, setResyncing] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  // A ref, not the state: a double-click lands before the re-render.
+  const downloadingRef = useRef(false);
   // Re-sync pulls a new render into S3 — a change, so view-only users don't get it.
   const canEdit = useCanEditBrand();
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +78,9 @@ export function MediaActions({
 
   const onDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (downloadingRef.current) return;
+    downloadingRef.current = true;
+    setDownloading(true);
     setError(null);
     try {
       const blob = await fetchBlob();
@@ -77,6 +89,9 @@ export function MediaActions({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Download failed");
       setTimeout(() => setError(null), 2500);
+    } finally {
+      downloadingRef.current = false;
+      setDownloading(false);
     }
   };
 
@@ -125,7 +140,11 @@ export function MediaActions({
   };
 
   return (
-    <div className="absolute left-1.5 top-1.5 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+    <div
+      className={`absolute left-1.5 top-1.5 z-10 flex items-center gap-1 transition-opacity group-hover:opacity-100 ${
+        downloading ? "opacity-100" : "opacity-0"
+      }`}
+    >
       {editUrl && (
         <a
           href={editUrl}
@@ -157,10 +176,11 @@ export function MediaActions({
         variant="outline"
         size="icon-xs"
         onClick={onDownload}
-        title="Download"
+        title={downloading ? "Downloading…" : "Download"}
         aria-label={kind === "video" ? "Download video" : "Download image"}
+        aria-busy={downloading || undefined}
       >
-        <DownloadIcon />
+        {downloading ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
       </Button>
       <Button
         type="button"
