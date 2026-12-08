@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { CopyFormatToBrandDialog } from "@/components/dashboard/copy-format-to-brand-dialog";
 import { FormatCopySource } from "@/components/dashboard/format-copy-source";
+import { FormatSiblingsLine, type FormatSiblingView } from "@/components/dashboard/format-siblings-line";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -179,6 +180,7 @@ interface DetailResponse {
   ancestors: { id: string; name: string }[];
   items: ContentItem[];
   metrics: DetailMetrics;
+  siblings?: FormatSiblingView[];
 }
 
 interface FormatDetailProps {
@@ -1338,6 +1340,7 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
           {metrics.totalPosts} published post{metrics.totalPosts === 1 ? "" : "s"}
           {metrics.lastPublished && ` · last published ${formatDate(metrics.lastPublished)}`}
         </p>
+        <FormatSiblingsLine brand={brand} formatId={formatId} siblings={data.siblings} />
         <FormatCopySource
           brand={brand}
           formatId={formatId}
