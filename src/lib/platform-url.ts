@@ -455,3 +455,25 @@ export function canonicalShortLinkTarget(url: string | null | undefined): string
   }
   return null;
 }
+
+/**
+ * An account handle that was pasted as a profile URL
+ * (`https://www.instagram.com/someone/`) → the bare handle (`someone`).
+ * ScrapeCreators' Instagram/TikTok/X/Threads/YouTube endpoints reject a URL
+ * with a 400 ("You must provide a handle, not a url"), so the content sync
+ * normalizes at read time — that heals rows already stored as URLs, whichever
+ * route saved them. Anything not on one of those hosts (a bare handle, a
+ * LinkedIn slug, a Facebook page URL) comes back trimmed and otherwise as-is.
+ */
+const PROFILE_URL =
+  /^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|tiktok\.com|x\.com|twitter\.com|threads\.net|threads\.com|youtube\.com)\/([^?#]*)/i;
+
+export function handleFromProfileUrl(raw: string): string {
+  const input = (raw ?? "").trim();
+  const m = input.match(PROFILE_URL);
+  if (!m) return input;
+  const segments = m[1].split("/").filter(Boolean);
+  // youtube.com/c/<name> and /user/<name> carry the name one segment later.
+  const seg = /^(c|user)$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
+  return seg ? seg.replace(/^@/, "") : input;
+}
