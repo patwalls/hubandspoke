@@ -26,15 +26,6 @@ import { ReportCache } from "@/lib/content-list/report-cache";
 import { onlyWaiting, WAITING_AFTER_DAYS } from "@/lib/production/waiting";
 import { editorFilterMark, rowsPerEditor, withCount } from "@/lib/production/editor-filter";
 import {
-  FOLDED_STORAGE_KEY,
-  FOLD_MARK,
-  UNFOLD_MARK,
-  foldedFor,
-  setFolded,
-  showFolded,
-} from "@/lib/production/folded-groups";
-import { ChevronRightIcon } from "lucide-react";
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -214,33 +205,6 @@ export function ProductionView({ brand, currentUserId }: ProductionViewProps) {
 
   // Rows the content page's next card just offered (lib/my-work/next-rows).
   const [nextIds, setNextIds] = useState<ReadonlySet<string>>(() => new Set());
-  // Status groups this browser keeps folded on this brand (lib/production/
-  // folded-groups). Read after mount: localStorage isn't there on the server.
-  const [folded, setFoldedState] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    try {
-      setFoldedState(foldedFor(window.localStorage.getItem(FOLDED_STORAGE_KEY), brand));
-    } catch {
-      setFoldedState(new Set());
-    }
-  }, [brand]);
-  const toggleFold = useCallback(
-    (status: string) => {
-      const fold = !folded.has(status);
-      trackUsage(fold ? FOLD_MARK : UNFOLD_MARK, brand);
-      const next = new Set(folded);
-      if (fold) next.add(status);
-      else next.delete(status);
-      setFoldedState(next);
-      try {
-        const raw = window.localStorage.getItem(FOLDED_STORAGE_KEY);
-        window.localStorage.setItem(FOLDED_STORAGE_KEY, setFolded(raw, brand, status, fold));
-      } catch {
-        // Private mode / storage full: folded for this visit only.
-      }
-    },
-    [folded, brand],
-  );
   useEffect(() => {
     setNextIds(new Set(readNextRows()));
   }, []);
@@ -679,55 +643,29 @@ export function ProductionView({ brand, currentUserId }: ProductionViewProps) {
           {pipelineStatuses.map((status) => {
             const statusItems = byStatus.get(status.name) ?? [];
             if (statusItems.length === 0) return null;
-            const isFolded = showFolded(
-              folded,
-              status.name,
-              statusItems.map((i) => i.id),
-              nextIds,
-            );
             return (
               // Keyed by name, not id: the fallback statuses render first and
               // the brand's own (same names, real ids) replace them, which
               // remounted every row mid-use (keyboard cursor, Next rows).
               <section key={status.name} className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleFold(status.name)}
-                    aria-expanded={!isFolded}
-                    data-testid="fold-group"
-                    data-status={status.name}
-                    title={isFolded ? `Show ${status.name}` : `Fold ${status.name} — stays folded on this browser`}
-                    className="group/fold inline-flex items-center gap-1.5 rounded -ml-1 pl-1 pr-1 py-0.5 hover:bg-muted/60 transition-colors"
+                  <span
+                    className={cn(
+                      "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border",
+                      statusClassFromToken(status.color)
+                    )}
                   >
-                    <ChevronRightIcon
-                      className={cn(
-                        "h-3.5 w-3.5 text-muted-foreground/60 group-hover/fold:text-muted-foreground transition-transform",
-                        !isFolded && "rotate-90",
-                      )}
-                      aria-hidden
-                    />
-                    <span
-                      className={cn(
-                        "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border",
-                        statusClassFromToken(status.color)
-                      )}
-                    >
-                      {status.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {statusItems.length}
-                    </span>
-                  </button>
-                  {!isFolded && (
-                    <WaitingToggle
-                      count={statusItems.filter((i) => waitingIds.has(i.id)).length}
-                      active={waitingOnly}
-                      onToggle={toggleWaiting}
-                    />
-                  )}
+                    {status.name}
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {statusItems.length}
+                  </span>
+                  <WaitingToggle
+                    count={statusItems.filter((i) => waitingIds.has(i.id)).length}
+                    active={waitingOnly}
+                    onToggle={toggleWaiting}
+                  />
                 </div>
-                {!isFolded && (
                 <ProductionPipelineTable
                   items={statusItems}
                   brand={brand}
@@ -741,7 +679,6 @@ export function ProductionView({ brand, currentUserId }: ProductionViewProps) {
                   focusedId={focusedId}
                   viewerId={currentUserId}
                 />
-                )}
               </section>
             );
           })}
