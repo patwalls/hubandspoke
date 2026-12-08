@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-format-copy-pull-source",
+    shippedAt: "2026-12-08T14:19:11Z",
+    kind: "feature",
+    title: "A copied format tells you when its source gets better",
+    body: "A format copied from another brand now says where it came from. When that brand improves the original's Skill, clip look or design, the copy's page shows \"Source updated\" — pull the change in one click, or keep yours.",
+    href: "/[brand]/formats",
+    screen: "/[brand]/formats/[id]",
+    audience: {
+      usersOf: ["/[brand]/formats", "/[brand]/formats/[id]"],
+    },
+  },
+  {
     id: "2026-12-08-format-copy-whole-setup",
     shippedAt: "2026-12-08T05:46:26Z",
     kind: "feature",

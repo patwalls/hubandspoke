@@ -24,6 +24,7 @@ import {
 import { cascadeFormatRename } from "@/lib/services/format-rename";
 import { CTA_STRATEGIES, isCtaStrategy } from "@/lib/cta-offer-brands";
 import { copiedSetup } from "@/lib/formats/format-copy";
+import { copySnapshot } from "@/lib/formats/format-copy-source";
 
 async function isAncestor(candidateAncestorId: string, descendantId: string): Promise<boolean> {
   // Walk up from candidateAncestorId. Return true if we reach descendantId.
@@ -199,6 +200,7 @@ export async function POST(request: NextRequest) {
       // Same reach as the library list: formats of enabled brands.
       const [source] = await db
         .select({
+          instructions: formats.instructions,
           clipTemplate: formats.clipTemplate,
           designTemplate: formats.designTemplate,
           newsletterTemplate: formats.newsletterTemplate,
@@ -211,7 +213,13 @@ export async function POST(request: NextRequest) {
       if (!source) {
         return NextResponse.json({ error: "The format to copy wasn't found" }, { status: 400 });
       }
-      copied = copiedSetup(source, { viewThreshold: viewThreshold || null });
+      copied = {
+        ...copiedSetup(source, { viewThreshold: viewThreshold || null }),
+        // M3: remember the source, and what it held, so the copy's page can
+        // offer "Source updated — pull changes" later.
+        copiedFromFormatId: copyFromFormatId,
+        copiedParts: copySnapshot(source),
+      };
     }
 
     const [created] = await db

@@ -1560,6 +1560,18 @@ export const formats = pgTable(
       (): AnyPgColumn => formats.id,
       { onDelete: "set null" }
     ),
+    // format-copy M3: the format this one was copied from (Add format →
+    // Copy a proven one, or a format page's "Copy to another brand…"), and a
+    // hash per copied part (skill / look / design / newsletter) of what the
+    // source held when it was copied or last pulled. The copy's page compares
+    // those hashes with the source's now to offer "Source updated — pull".
+    // See src/lib/formats/format-copy-source.ts. Null = not a copy (or made
+    // before 2026-12-08). SET NULL: deleting the source just forgets it.
+    copiedFromFormatId: uuid("copied_from_format_id").references(
+      (): AnyPgColumn => formats.id,
+      { onDelete: "set null" }
+    ),
+    copiedParts: jsonb("copied_parts").$type<Partial<Record<"skill" | "look" | "design" | "newsletter", string>>>(),
     notionPageId: text("notion_page_id"), // Notion page ID for format relation
     editorNotionUserId: text("editor_notion_user_id"), // Notion user ID for editor/creator
     createdAt: timestamp("created_at", { withTimezone: true })
