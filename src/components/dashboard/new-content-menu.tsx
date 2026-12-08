@@ -12,11 +12,14 @@
 // clip editor (reels, Shorts, video posts on X) or the post's page, where
 // the Draft Algorithm writes the copy (src/lib/services/new-post.ts). An
 // editor opens on the Repurposed queue with the post in the URL, like the
-// queue's own, so a reload comes back to it.
+// queue's own, so a reload comes back to it. A post can instead be made from
+// a FINISHED CLIP the editor already cut (the box under the angle): the post
+// is made, still linked to its pillar, the clip is uploaded onto it, and its
+// page opens — the caption is written from the clip once it's transcribed.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Loader2, Mail, Plus, Sparkles } from "lucide-react";
+import { Check, ChevronDown, FileVideo, Loader2, Mail, Plus, Sparkles, UploadCloud, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -33,7 +36,8 @@ import { PlatformIcon } from "@/components/ui/platform-icon";
 import { BrandAvatar } from "@/components/ui/brand-avatar";
 import { useFeatureFlags } from "@/components/clip-editor/use-feature-flags";
 import { cn } from "@/lib/utils";
-import { NEW_POST_KINDS, type NewPostKind } from "@/lib/new-post-kinds";
+import { NEW_POST_KINDS, takesUploadedClip, type NewPostKind } from "@/lib/new-post-kinds";
+import { FINISHED_CLIP_ACCEPT, isFinishedClipFile, uploadFinishedClip } from "@/components/dashboard/upload-finished-clip";
 import { PillarVideoPicker, type PillarVideo } from "@/components/dashboard/pillar-video-picker";
 import { CLIP_PARAM } from "@/components/clip-editor/drafts";
 import { announceRestoredEditor } from "@/components/dashboard/use-dialog-url";
@@ -553,6 +557,94 @@ function AngleField({
   );
 }
 
+/** "Finished clip": a short / clip the editor already cut, posted as-is. */
+function FinishedClipField({
+  file,
+  onChange,
+  onInvalid,
+  disabled,
+}: {
+  file: File | null;
+  onChange: (f: File | null) => void;
+  onInvalid: () => void;
+  disabled: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const take = (f: File | undefined) => {
+    if (!f) return;
+    if (isFinishedClipFile(f)) onChange(f);
+    else onInvalid();
+  };
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <span className="text-xs font-medium text-muted-foreground">
+        Finished clip <span className="font-normal">(optional)</span>
+      </span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={FINISHED_CLIP_ACCEPT}
+        className="hidden"
+        data-testid="new-post-clip-input"
+        onChange={(e) => {
+          take(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {file ? (
+        <div
+          className="flex items-center gap-2.5 rounded-lg border bg-muted/40 px-3 py-2.5"
+          data-testid="new-post-clip-file"
+        >
+          <FileVideo className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-sm">{file.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {(file.size / (1024 * 1024)).toFixed(1)} MB
+          </span>
+          {!disabled && (
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              aria-label="Remove the clip"
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            take(e.dataTransfer.files?.[0]);
+          }}
+          className={cn(
+            "flex items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground",
+            dragging && "border-foreground/60 bg-muted/50 text-foreground",
+          )}
+          data-testid="new-post-clip-drop"
+        >
+          <UploadCloud className="size-4" />
+          Already cut it? Drop the .mp4 here, or click to choose
+        </button>
+      )}
+      <span className="text-xs text-muted-foreground">
+        Posts your clip as-is instead of drafting one from the video. The caption is written from what&apos;s said in it.
+      </span>
+    </div>
+  );
+}
+
 interface PostFormatOption {
   id: string;
   name: string;
@@ -651,6 +743,13 @@ function NewPostDialog({
   const [angle, setAngle] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A finished clip to post as-is (any kind whose platform posts video). */
+  const [clipFile, setClipFile] = useState<File | null>(null);
+  /** 0–100 while the clip uploads. */
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  /** The post, once made — a failed upload retries onto it, never a second post. */
+  const [madeItemId, setMadeItemId] = useState<string | null>(null);
+  const canUploadClip = takesUploadedClip(meta.postType);
 
   useEffect(() => {
     if (!brand) return;
@@ -674,9 +773,12 @@ function NewPostDialog({
   // No format: reels and Shorts still go to the clip editor (the server
   // decides; this only shapes the hint and which videos are pickable).
   const short = meta.postType === "instagram_reel" || meta.postType === "youtube_shorts";
-  const editor: PostFormatOption["editor"] = format?.editor ?? (short ? "clip" : "post");
+  // A finished clip opens the post's page whatever the format's editor.
+  const uploading = !!clipFile && mode !== "roundup";
+  const editor: PostFormatOption["editor"] = uploading ? "post" : (format?.editor ?? (short ? "clip" : "post"));
+  // An uploaded clip is captioned from its own words: any pillar will do.
   const usable = (p: PillarOption) =>
-    p.hasTranscript && (editor !== "clip" || p.hasVideo);
+    uploading || (p.hasTranscript && (editor !== "clip" || p.hasVideo));
   // The pick, unless the format change made it unusable: then the newest usable video.
   const pillarId =
     options?.pillars.some((p) => p.id === pickedPillarId && usable(p))
@@ -684,7 +786,7 @@ function NewPostDialog({
       : (options?.pillars.find(usable)?.id ?? "");
   const brandRow = brands.find((b) => b.slug === brand) ?? null;
 
-  const roundup = mode === "roundup" && editor === "design";
+  const roundup = mode === "roundup" && (format?.editor ?? "post") === "design";
 
   const canEdit = useCanEditBrand(brand || null);
   const ready = canEdit && !!options && (roundup ? !!formatId : !!pillarId) && !creating;
@@ -693,6 +795,7 @@ function NewPostDialog({
     if (!ready) return;
     setCreating(true);
     setError(null);
+    if (uploading && clipFile) return createFromClip(clipFile);
     try {
       const res = await fetch("/api/new-post", {
         method: "POST",
@@ -720,6 +823,42 @@ function NewPostDialog({
       });
     } catch (e) {
       setError((e as Error).message);
+      setCreating(false);
+    }
+  }
+
+  /** Make the post (once), upload the clip onto it, open its page. */
+  async function createFromClip(file: File) {
+    let itemId = madeItemId;
+    try {
+      if (!itemId) {
+        const res = await fetch("/api/new-post", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind,
+            brand,
+            formatId: formatId || null,
+            pillarId,
+            angle: angle.trim() || null,
+            uploadedClip: true,
+          }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { productionItemId?: string; error?: string };
+        if (!res.ok || !json.productionItemId) throw new Error(json.error ?? "Couldn't create the post");
+        itemId = json.productionItemId;
+        setMadeItemId(itemId);
+      }
+      setUploadPct(0);
+      await uploadFinishedClip({ itemId, postType: meta.postType, file, onProgress: setUploadPct });
+      onCreated(brand, { editor: "post", productionItemId: itemId });
+    } catch (e) {
+      setError(
+        itemId
+          ? `The post was made, but the clip didn't upload: ${(e as Error).message}`
+          : (e as Error).message,
+      );
+      setUploadPct(null);
       setCreating(false);
     }
   }
@@ -790,7 +929,7 @@ function NewPostDialog({
               <span className="text-xs font-medium text-muted-foreground">
                 Pillar content
               </span>
-              {editor === "design" && (
+              {editor === "design" && !uploading && (
                 <div
                   className="flex items-center rounded-lg border bg-muted/50 p-0.5 text-xs"
                   role="radiogroup"
@@ -893,25 +1032,46 @@ function NewPostDialog({
             value={angle}
             onChange={setAngle}
             placeholder={
-              roundup
+              uploading
+                ? "e.g. Lead with the $18K/month number, then the automated marketing behind it"
+                : roundup
                 ? "e.g. Boring software businesses, with their MRR at the time of the episode"
                 : editor === "clip"
                 ? "e.g. The part where he explains how SEO got him his first 1,000 users"
                 : "e.g. Lead with the $18K/month number, then the automated marketing behind it"
             }
             hint={
-              roundup
+              uploading
+                ? "What the caption should lead with. Leave it blank and it's written from what's said in your clip."
+                : roundup
                 ? "What the roundup is about: the AI picks the businesses that fit it. Leave it blank and it picks a theme."
                 : editor === "clip"
                 ? "Which part of the video, or what the clip should be about. The clip is picked and the post written around it; leave it blank and AI picks the strongest moment."
                 : "What the post is about: a topic, a point to make, a part of the video. The draft is built around it; leave it blank and it picks."
             }
           />
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {canUploadClip && !roundup && (
+            <FinishedClipField
+              file={clipFile}
+              onChange={(f) => {
+                setClipFile(f);
+                setError(null);
+              }}
+              onInvalid={() => setError("Pick an .mp4 or .mov video")}
+              disabled={creating || !!madeItemId}
+            />
+          )}
+          {error && <p className="text-xs text-destructive" data-testid="new-post-error">{error}</p>}
         </div>
         <div className="flex items-center justify-between gap-3 border-t px-5 py-3">
           <span className="text-xs text-muted-foreground">
-            {roundup ? "Opens in the design editor. Finding the videos takes a few minutes." : EDITOR_LINE[editor]}
+            {uploadPct !== null
+              ? `Uploading your clip… ${uploadPct}%`
+              : uploading
+                ? "Opens the post; the caption is written from your clip."
+                : roundup
+                  ? "Opens in the design editor. Finding the videos takes a few minutes."
+                  : EDITOR_LINE[editor]}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -928,8 +1088,8 @@ function NewPostDialog({
               disabled={!ready}
               data-testid="new-post-create"
             >
-              {creating ? <Loader2 className="animate-spin" /> : <Sparkles />}
-              Create
+              {creating ? <Loader2 className="animate-spin" /> : uploading ? <UploadCloud /> : <Sparkles />}
+              {uploading ? (madeItemId ? "Retry upload" : "Create & upload") : "Create"}
             </Button>
           </div>
         </div>

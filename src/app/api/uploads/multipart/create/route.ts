@@ -55,9 +55,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Item not found" }, { status: 404 });
   }
 
-  const bucket = r2BucketName();
-  const key = buildKey(itemId, fileName);
   try {
+    // Inside the try: a missing R2 config (e.g. a local .env.local without
+    // R2_*) comes back as a JSON error the dialog can show, not a bare 500.
+    const bucket = r2BucketName();
+    const key = buildKey(itemId, fileName);
     const uploadId = await createMultipartUpload(key, contentType, bucket);
     return NextResponse.json({ uploadId, key, bucket });
   } catch (err) {

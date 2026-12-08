@@ -2,6 +2,7 @@
 // dialog). Shared by the menu (client) and the create route (server), so
 // both agree on a kind's post type and which editor it opens in.
 import type { PostType } from "@/lib/platform-field-schemas";
+import { getMediaRule } from "@/lib/platform-media-rules";
 
 export const NEW_POST_KINDS = [
   { key: "instagram_post", label: "Instagram post", platform: "instagram", postType: "instagram_post" },
@@ -61,4 +62,30 @@ export function editorForNewPost(args: {
 
 export function isShortPostType(postType: string): boolean {
   return SHORT_POST_TYPES.has(postType);
+}
+
+/**
+ * New → a post → "Finished clip": the editor uploads a short / clip they
+ * already cut, and the post is made around it (no editor, no AI cut). Every
+ * kind whose platform posts video takes one; a YouTube community post can't
+ * carry video, so it doesn't.
+ */
+export function takesUploadedClip(postType: string): boolean {
+  return SHORT_POST_TYPES.has(postType) || clipIsPostMedia(postType);
+}
+
+/** Whether the uploaded clip becomes the post's media slide. A Short's media
+ *  rule takes no manual uploads, so its clip is the item's own video only
+ *  (`media_s3_key`). */
+export function clipIsPostMedia(postType: string): boolean {
+  return getMediaRule(postType).allowedKinds.includes("video");
+}
+
+/** `production_items.created_via` of a post made from an uploaded clip. The
+ *  Draft Algorithm writes its caption from the clip's own transcript, once
+ *  Whisper has it (transcribe-whisper → draft-algorithm-run). */
+export const UPLOADED_CLIP_CREATED_VIA = "new-menu:upload";
+
+export function isUploadedClip(item: { createdVia: string | null }): boolean {
+  return item.createdVia === UPLOADED_CLIP_CREATED_VIA;
 }

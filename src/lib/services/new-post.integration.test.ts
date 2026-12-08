@@ -214,6 +214,29 @@ describe("createNewPost", () => {
     expect(item).toMatchObject({ postType: "instagram_reel", sourceClipIdeaId: idea.id, hook: "SEO got him 1,000 users", angle: "the SEO part" });
   });
 
+  describe("a finished clip (uploadedClip)", () => {
+    it("is a post linked to its pillar, marked as an upload, with no cut and no draft until the clip is transcribed", async () => {
+      const format = await createTestFormat({ instructions: "Repackage a section with a hook." });
+      const p = await pillar({ video: false }); // any pillar will do — the clip carries its own words
+      const pick = vi.fn();
+      const made = await createNewPost({ kind: "instagram_reel", brand: "starter-story", formatId: format.id, pillarId: p.id, angle: "the SEO part", actorUserId: await getTestUserId(), flags, uploadedClip: true, pick });
+      madeItems.push(made.productionItemId);
+
+      expect(made).toEqual({ editor: "post", productionItemId: made.productionItemId });
+      expect(pick).not.toHaveBeenCalled();
+      const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
+      expect(item).toMatchObject({ postType: "instagram_reel", format: format.name, status: "Assigned", pillarContentItemId: p.id, angle: "the SEO part", createdVia: "new-menu:upload", sourceClipIdeaId: null });
+      expect(enqueue).not.toHaveBeenCalledWith("draft-algorithm-run", expect.anything(), expect.anything());
+    });
+
+    it("is refused on a YouTube community post and with a roundup", async () => {
+      const p = await pillar({ video: false });
+      const base = { brand: "starter-story", formatId: null, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags, uploadedClip: true };
+      await expect(createNewPost({ ...base, kind: "youtube_community" })).rejects.toThrow(/can't carry a video/);
+      await expect(createNewPost({ ...base, kind: "instagram_post", roundup: true })).rejects.toBeInstanceOf(NewPostError);
+    });
+  });
+
   it("refuses a reel from a video that isn't archived, and a pillar from another brand", async () => {
     const p = await pillar({ video: false });
     const args = { kind: "instagram_reel", formatId: null, pillarId: p.id, angle: null, actorUserId: await getTestUserId(), flags };

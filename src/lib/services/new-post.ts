@@ -20,6 +20,12 @@
  *            post with no template): the item, and the Draft Algorithm
  *            writes its copy; the post's page opens.
  *
+ *   uploaded clip — any video post, when the editor attaches a short / clip
+ *            they already cut ("Finished clip"): the post is made straight
+ *            away, still linked to its pillar, and the dialog uploads the
+ *            file onto it. No editor, no AI cut: Whisper transcribes the clip
+ *            and the Draft Algorithm then writes the caption from it.
+ *
  * The angle lives on `production_items.angle` and steers every one of those
  * drafts. A format is optional — prod has no YouTube community format yet —
  * and a post without one is drafted from the platform's defaults.
@@ -30,7 +36,7 @@ import { db } from "@/lib/db";
 import { accounts, clipIdeas, formatChannels, formats, productionItems, repurposeTriggers, transcripts } from "@/lib/db/schema";
 import { withPillarHeat } from "@/lib/pillar-heat";
 import { enqueue } from "@/jobs/enqueue";
-import { editorForNewPost, isClipFeedPostType, isDesignPostType, isShortPostType, newPostKind } from "@/lib/new-post-kinds";
+import { editorForNewPost, isClipFeedPostType, isDesignPostType, isShortPostType, newPostKind, takesUploadedClip, UPLOADED_CLIP_CREATED_VIA } from "@/lib/new-post-kinds";
 import { pickBestAccountForFormat } from "@/lib/format-channels";
 import { recordItemCreated } from "@/lib/services/item-created";
 import { normalizeFormatForWrite } from "@/lib/services/format-validation";
@@ -196,12 +202,18 @@ export async function createNewPost(args: {
   /** A roundup design: no pillar, the rows come from the brand's videos
    *  picked by the angle (the topic). Design formats only. */
   roundup?: boolean;
+  /** The editor is uploading a finished clip onto the post (the dialog
+   *  uploads it once this returns): no editor, no cut, and the caption
+   *  waits for the clip's transcript. Not with a roundup. */
+  uploadedClip?: boolean;
   /** Override for tests. */
   pick?: typeof pickPostClip;
 }): Promise<CreateNewPostResult> {
   const kind = newPostKind(args.kind);
   if (!kind) throw new NewPostError("Unknown kind", 400);
   const angle = args.angle?.trim().slice(0, ANGLE_MAX_CHARS) || null;
+  if (args.roundup && args.uploadedClip) throw new NewPostError("A roundup can't be made from an uploaded clip", 400);
+  if (args.uploadedClip && !takesUploadedClip(kind.postType)) throw new NewPostError(`A ${kind.label} can't carry a video`, 400);
   if (args.roundup) return createRoundup({ ...args, kind, angle });
   if (!args.pillarId) throw new NewPostError("Pick the pillar content", 400);
   const [pillar] = await db.select().from(productionItems).where(eq(productionItems.id, args.pillarId)).limit(1);
@@ -219,6 +231,15 @@ export async function createNewPost(args: {
     if (!row || row.brand !== args.brand) throw new NewPostError("Format not found", 404);
     format = { id: row.id, name: row.name };
     formatRow = (await formatsForKind(args.brand, kind.postType)).find((f) => f.id === row.id) ?? null;
+  }
+
+  if (args.uploadedClip) {
+    // The post itself, linked to the pillar it was cut from. Its caption is
+    // queued by transcribe-whisper once the clip is transcribed — drafting
+    // now would write it from the pillar, not the clip.
+    const productionItemId = await insertNewItem({ pillar, format, postType: kind.postType, angle, actorUserId: args.actorUserId, extra: { createdVia: UPLOADED_CLIP_CREATED_VIA } });
+    await recordCreated(productionItemId, { actorUserId: args.actorUserId, postType: kind.postType });
+    return { editor: "post", productionItemId };
   }
 
   // A Facebook post of an X / Instagram format: made in that format's editor,

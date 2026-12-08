@@ -9,6 +9,7 @@ import {
   productionItems,
 } from "@/lib/db/schema";
 import { getTranscriptForPrompt } from "@/lib/services/whisper-transcribe";
+import { isUploadedClip } from "@/lib/new-post-kinds";
 import {
   generateDraft,
   GENERATED_BY as AGENT_GENERATED_BY,
@@ -470,13 +471,14 @@ export interface RunDraftAlgorithmOpts {
  * Returns null only when nothing resolves; the algorithm then skips with
  * `no_substrate`.
  */
-async function loadDraftSubstrate(item: {
+export async function loadDraftSubstrate(item: {
   id: string;
   title: string | null;
   contentBody: string | null;
   description: string | null;
   pillarContentItemId: string | null;
   repostedFromItemId: string | null;
+  createdVia: string | null;
 }): Promise<
   | {
       kind: "transcript";
@@ -495,7 +497,12 @@ async function loadDraftSubstrate(item: {
   const upstreamId =
     item.pillarContentItemId ?? item.repostedFromItemId ?? item.id;
 
-  const transcript = await getTranscriptForPrompt(upstreamId);
+  // An uploaded finished clip is captioned from what's said IN the clip —
+  // the pillar's transcript would describe the whole long video. Falls
+  // through to the pillar when the clip has no transcript (silent clip,
+  // Whisper off).
+  const ownClip = isUploadedClip(item) ? await getTranscriptForPrompt(item.id) : null;
+  const transcript = ownClip ?? (await getTranscriptForPrompt(upstreamId));
   if (transcript) {
     return {
       kind: "transcript",
@@ -1174,7 +1181,8 @@ export async function runDraftAlgorithm(
       descriptSkill ?? "",
     );
   let descriptStep: DescriptStepStatus | undefined;
-  if (formatRow && formatHasDescriptSection) {
+  // An uploaded finished clip is already cut: never start a Descript edit.
+  if (formatRow && formatHasDescriptSection && !isUploadedClip(item)) {
     try {
       const compositionName = buildCompositionName({
         title: item.hook?.trim() || item.title?.trim() || null,

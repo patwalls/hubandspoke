@@ -2,7 +2,8 @@ import type { JobHelpers, Task } from "graphile-worker";
 import { maybeEnqueueDiarize } from "@/lib/services/diarization/enqueue";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { transcripts } from "@/lib/db/schema";
+import { productionItems, transcripts } from "@/lib/db/schema";
+import { isUploadedClip } from "@/lib/new-post-kinds";
 import { selectAutoClipIdeaJobs } from "@/lib/services/clip-ideas-auto";
 import {
   extractAudioToS3,
@@ -74,6 +75,7 @@ export const transcribeWhisperTask: Task = async (rawPayload, helpers) => {
         helpers.logger,
       );
       await maybeAutoEnqueueClipIdeas(productionItemId, helpers);
+      await maybeDraftUploadedClip(productionItemId, helpers);
       // Speaker detection runs AFTER, on its own queue: it takes minutes per
       // 10-min chunk and nothing downstream should wait on it. `force`
       // because these words are brand new — any earlier labels are stale.
@@ -112,6 +114,8 @@ export const transcribeWhisperTask: Task = async (rawPayload, helpers) => {
       helpers.logger.warn(
         `transcribe-whisper skip item=${productionItemId} — unprocessable media (${err.kind}): ${err.message.slice(0, 200)}`,
       );
+      // An uploaded clip still gets a caption — from its pillar instead.
+      await maybeDraftUploadedClip(productionItemId, helpers);
       return;
     }
     throw err;
@@ -168,6 +172,40 @@ async function maybeAutoEnqueueClipIdeas(
   } catch (err) {
     helpers.logger.error(
       `transcribe-whisper auto-clip-ideas failed item=${productionItemId}: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+}
+
+/**
+ * A post made from an uploaded finished clip (New → a post → Finished clip)
+ * gets its caption now that the clip is transcribed: the Draft Algorithm
+ * writes it from the clip's own words (loadDraftSubstrate). Skipped at
+ * creation on purpose — the transcript didn't exist yet. The algorithm's
+ * `already_filled` guard keeps a caption someone wrote in the meantime.
+ * Best-effort, like the clip-idea enqueue above.
+ */
+async function maybeDraftUploadedClip(
+  productionItemId: string,
+  helpers: JobHelpers,
+): Promise<void> {
+  try {
+    const [item] = await db
+      .select({ createdVia: productionItems.createdVia })
+      .from(productionItems)
+      .where(eq(productionItems.id, productionItemId))
+      .limit(1);
+    if (!item || !isUploadedClip(item)) return;
+    await helpers.addJob(
+      "draft-algorithm-run",
+      { productionItemId },
+      { jobKey: `draft-algorithm-run:${productionItemId}` },
+    );
+    helpers.logger.info(`transcribe-whisper item=${productionItemId} uploaded clip → draft-algorithm-run enqueued`);
+  } catch (err) {
+    helpers.logger.error(
+      `transcribe-whisper uploaded-clip draft enqueue failed item=${productionItemId}: ${
         err instanceof Error ? err.message : String(err)
       }`,
     );

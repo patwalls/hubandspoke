@@ -24,7 +24,8 @@ export async function GET(request: NextRequest) {
 }
 
 /** Body: `{ kind, brand, formatId?, pillarId, angle? }` → `{ editor, productionItemId, clipIdeaId? }`.
- *  A roundup design: `{ kind, brand, formatId, roundup: true, angle? }` (no pillar; the angle is the topic). */
+ *  A roundup design: `{ kind, brand, formatId, roundup: true, angle? }` (no pillar; the angle is the topic).
+ *  A finished clip: `uploadedClip: true` → the post (editor `post`), which the dialog then uploads the clip onto. */
 export async function POST(request: NextRequest) {
   const guard = await requireFeature("newsletterDrafter");
   if (guard.response) return guard.response;
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
       pillarId: typeof body.pillarId === "string" ? body.pillarId : null,
       angle: typeof body.angle === "string" ? body.angle : null,
       roundup,
+      uploadedClip: body.uploadedClip === true,
       actorUserId: guard.session.user.id as string,
       flags,
     });
