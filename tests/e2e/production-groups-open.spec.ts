@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
-// In Production: clicking a status group's header folds it to that one line
-// (name + count) and it stays folded on this browser after a reload, so each
-// person's list opens on the part that is their job. Unfolding brings the
-// rows back. Keys (j/k) only walk rows that are on screen.
+// In Production: every status group shows its rows. The fold-a-group control
+// (2026-12-01) was removed on 2026-12-08 after a week with no folds, so a
+// browser that still holds the old `hs:production-folded` key sees every row,
+// and j / k walk across groups.
 
 async function makePost(page: Page, title: string): Promise<string> {
   const res = await page.request.post("/api/production-items", {
@@ -20,9 +20,9 @@ async function makePost(page: Page, title: string): Promise<string> {
   return (await res.json()).id as string;
 }
 
-test("a folded status group stays folded and its rows step aside", async ({ page }) => {
+test("every status group shows its rows, even with an old fold remembered", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const tag = `E2E Fold ${Date.now()}`;
+  const tag = `E2E Groups ${Date.now()}`;
   const ids: string[] = [];
   try {
     const a1 = await makePost(page, `${tag} assigned one`);
@@ -31,9 +31,17 @@ test("a folded status group stays folded and its rows step aside", async ({ page
     ids.push(a1, a2, ready);
     await sql`UPDATE production_items SET status = 'Assigned' WHERE id IN ${sql([a1, a2])}`;
     await sql`UPDATE production_items SET status = 'Ready To Publish' WHERE id = ${ready}`;
-    // One more write through the app so the report cache is dropped after the
-    // rows above changed underneath it.
+    // One more write through the app so the report cache drops the rows above.
     ids.push(await makePost(page, `E2E cache bust ${Date.now()}`));
+
+    // A browser that folded Assigned before the control was removed.
+    await page.goto("/starter-story/production");
+    await page.evaluate(() =>
+      window.localStorage.setItem(
+        "hs:production-folded",
+        JSON.stringify({ "starter-story": ["Assigned"] }),
+      ),
+    );
 
     await page.goto(`/starter-story/production?q=${encodeURIComponent(tag)}`);
     const popup = page.getByRole("dialog", { name: "What's new" });
@@ -42,36 +50,17 @@ test("a folded status group stays folded and its rows step aside", async ({ page
 
     const rows = page.locator("[data-production-row]");
     await expect(rows).toHaveCount(3);
-    const assignedHeader = page.locator('[data-testid="fold-group"][data-status="Assigned"]');
-    await expect(assignedHeader).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('[data-testid="fold-group"]')).toHaveCount(0);
 
-    // Fold Assigned: its rows go, its header (with the count) stays.
-    await assignedHeader.click();
-    await expect(assignedHeader).toHaveAttribute("aria-expanded", "false");
-    await expect(assignedHeader).toContainText("Assigned");
-    await expect(assignedHeader).toContainText("2");
-    await expect(rows).toHaveCount(1);
-    await expect(page.locator(`[data-production-row="${ready}"]`)).toBeVisible();
-
-    // Still folded after a reload (this browser remembers it for this brand).
-    await page.reload();
-    await expect(page.locator(`[data-production-row="${ready}"]`)).toBeVisible();
-    await expect(assignedHeader).toHaveAttribute("aria-expanded", "false");
-    await expect(rows).toHaveCount(1);
-
-    // j lands on the only row on screen, not on a folded one.
+    // j / k walk from the Ready row into the Assigned group.
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("j");
-    await expect(page.locator(`[data-production-row="${ready}"]`)).toHaveAttribute("data-focused", "");
+    await expect(rows.nth(0)).toHaveAttribute("data-focused", "");
+    await page.keyboard.press("j");
+    await expect(rows.nth(1)).toHaveAttribute("data-focused", "");
 
-    // Full page in its default state with one group folded — calm, one line.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
-
-    // Unfold: the rows come back.
-    await assignedHeader.click();
-    await expect(assignedHeader).toHaveAttribute("aria-expanded", "true");
-    await expect(rows).toHaveCount(3);
   } finally {
     await page.evaluate(() => window.localStorage.removeItem("hs:production-folded")).catch(() => {});
     if (ids.length) await sql`DELETE FROM production_items WHERE id IN ${sql(ids)}`;
