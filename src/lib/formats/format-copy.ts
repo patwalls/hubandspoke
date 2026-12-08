@@ -64,3 +64,22 @@ export function copyBringsLine(f: {
     parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
   return `Copies its ${list}.`;
 }
+
+export interface BrandOption {
+  slug: string;
+  label: string;
+  disabled?: boolean | null;
+}
+
+/** Brands a format can be copied INTO from `fromBrand`'s format page:
+ *  enabled, not the brand it already lives in, and one the person can edit
+ *  (`editable` = "all" or their assigned slugs — the API 403s the rest). */
+export function copyTargetBrands(
+  all: BrandOption[],
+  fromBrand: string,
+  editable: "all" | readonly string[],
+): BrandOption[] {
+  return all.filter(
+    (b) => !b.disabled && b.slug !== fromBrand && (editable === "all" || editable.includes(b.slug)),
+  );
+}

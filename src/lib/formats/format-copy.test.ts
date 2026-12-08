@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { copiedSetup, copyBringsLine, type CopySource } from "./format-copy";
+import { copiedSetup, copyBringsLine, copyTargetBrands, type CopySource } from "./format-copy";
 
 const none: CopySource = {
   clipTemplate: null,
@@ -55,5 +55,26 @@ describe("copyBringsLine", () => {
     expect(
       copyBringsLine({ instructions: "Do X", hasClipLook: true, viewThreshold: 1000 }),
     ).toBe("Copies its Skill, clip look and view threshold.");
+  });
+});
+
+describe("copyTargetBrands", () => {
+  const all = [
+    { slug: "starter-story", label: "Starter Story" },
+    { slug: "mfm", label: "MFM" },
+    { slug: "new-brand", label: "New" },
+    { slug: "old", label: "Old", disabled: true },
+  ];
+
+  it("offers every other enabled brand to someone who edits all brands", () => {
+    expect(copyTargetBrands(all, "starter-story", "all").map((b) => b.slug)).toEqual(["mfm", "new-brand"]);
+  });
+
+  it("offers only the brands the person can edit (a creator reading another brand's format)", () => {
+    expect(copyTargetBrands(all, "starter-story", ["new-brand"]).map((b) => b.slug)).toEqual(["new-brand"]);
+  });
+
+  it("never offers the format's own brand or a disabled one", () => {
+    expect(copyTargetBrands(all, "mfm", ["mfm", "old"])).toEqual([]);
   });
 });
