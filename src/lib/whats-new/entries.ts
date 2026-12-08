@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-format-copy-whole-setup",
+    shippedAt: "2026-12-08T05:46:26Z",
+    kind: "feature",
+    title: "Copying a format from another brand brings its whole setup",
+    body: "Add format → Copy a proven one now copies the format's clip look, design template and view threshold along with its Skill, so a new brand's format is ready to use without rebuilding them by hand. The format you pick says what comes with it.",
+    href: "/[brand]/formats",
+    screen: "formats:copy:open",
+    audience: {
+      usersOf: ["/[brand]/formats", "/[brand]/formats/[id]"],
+    },
+  },
+  {
     id: "2026-12-06-mention-lands-on-comment",
     shippedAt: "2026-12-06T23:01:37Z",
     kind: "feature",

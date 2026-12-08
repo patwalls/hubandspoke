@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireBrandEdit } from "@/lib/auth-guards";
 import { brandOfFormat } from "@/lib/brand-access";
 import {
+  brands,
   descriptLayoutPacks,
   formats,
   productionItems,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/services/format-proven";
 import { cascadeFormatRename } from "@/lib/services/format-rename";
 import { CTA_STRATEGIES, isCtaStrategy } from "@/lib/cta-offer-brands";
+import { copiedSetup } from "@/lib/formats/format-copy";
 
 async function isAncestor(candidateAncestorId: string, descendantId: string): Promise<boolean> {
   // Walk up from candidateAncestorId. Return true if we reach descendantId.
@@ -155,6 +157,7 @@ export async function POST(request: NextRequest) {
       clipTargetPostType,
       clipTargetPlatform,
       clipAspectRatio,
+      copyFromFormatId,
     } = body as {
       name: string;
       accountChannels?: FormatChannelInput[];
@@ -168,6 +171,10 @@ export async function POST(request: NextRequest) {
       clipTargetPostType?: string | null;
       clipTargetPlatform?: string[] | null;
       clipAspectRatio?: string | null;
+      /** "Copy a proven one": the format this one copies — its clip look,
+       *  design template, newsletter sections (and view threshold, unless
+       *  one was set) come along. */
+      copyFromFormatId?: string | null;
     };
 
     const resolvedBrand = brand || "starter-story";
@@ -185,6 +192,26 @@ export async function POST(request: NextRequest) {
       if (parent.brand !== resolvedBrand) {
         return NextResponse.json({ error: "Parent format must be in the same brand" }, { status: 400 });
       }
+    }
+
+    let copied: ReturnType<typeof copiedSetup> = {};
+    if (copyFromFormatId) {
+      // Same reach as the library list: formats of enabled brands.
+      const [source] = await db
+        .select({
+          clipTemplate: formats.clipTemplate,
+          designTemplate: formats.designTemplate,
+          newsletterTemplate: formats.newsletterTemplate,
+          clipAspectRatio: formats.clipAspectRatio,
+          viewThreshold: formats.viewThreshold,
+        })
+        .from(formats)
+        .innerJoin(brands, eq(brands.slug, formats.brand))
+        .where(and(eq(formats.id, copyFromFormatId), eq(brands.disabled, false)));
+      if (!source) {
+        return NextResponse.json({ error: "The format to copy wasn't found" }, { status: 400 });
+      }
+      copied = copiedSetup(source, { viewThreshold: viewThreshold || null });
     }
 
     const [created] = await db
@@ -207,6 +234,7 @@ export async function POST(request: NextRequest) {
             ? clipTargetPlatform
             : null,
         clipAspectRatio: clipAspectRatio || null,
+        ...copied,
       })
       .returning();
 

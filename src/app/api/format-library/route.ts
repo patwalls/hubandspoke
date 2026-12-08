@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireBrandEdit } from "@/lib/auth-guards";
 import { formats, brands, productionItems, formatChannels } from "@/lib/db/schema";
-import { eq, ne, and, inArray, isNotNull, desc } from "drizzle-orm";
+import { eq, ne, and, inArray, isNotNull, desc, sql } from "drizzle-orm";
+import { copiedSetup } from "@/lib/formats/format-copy";
 import {
   buildProvenStatusMap,
   PROVEN_WINDOW_DAYS,
@@ -31,6 +32,10 @@ export async function GET(request: NextRequest) {
         clipTargetPlatform: formats.clipTargetPlatform,
         clipAspectRatio: formats.clipAspectRatio,
         viewThreshold: formats.viewThreshold,
+        // What a copy brings along besides the Skill (src/lib/formats/format-copy.ts).
+        hasClipLook: sql<boolean>`${formats.clipTemplate} IS NOT NULL`,
+        hasDesignTemplate: sql<boolean>`${formats.designTemplate} IS NOT NULL`,
+        hasNewsletterTemplate: sql<boolean>`${formats.newsletterTemplate} IS NOT NULL`,
       })
       .from(formats)
       .innerJoin(brands, eq(brands.slug, formats.brand))
@@ -205,6 +210,9 @@ export async function GET(request: NextRequest) {
           clipTargetPostType: r.clipTargetPostType,
           clipAspectRatio: r.clipAspectRatio,
           viewThreshold: r.viewThreshold,
+          hasClipLook: r.hasClipLook,
+          hasDesignTemplate: r.hasDesignTemplate,
+          hasNewsletterTemplate: r.hasNewsletterTemplate,
           postTypes: postTypesByFormatId.get(r.id) ?? [],
           examples: examplesByKey.get(key) ?? [],
           provenStatus: proven
@@ -292,6 +300,7 @@ export async function POST(request: NextRequest) {
         clipTargetPlatform: source.clipTargetPlatform ?? null,
         clipAspectRatio: source.clipAspectRatio,
         parentFormatId: parentFormatId ?? null,
+        ...copiedSetup(source, {}),
       })
       .returning();
 

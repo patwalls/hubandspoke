@@ -37,6 +37,8 @@ import {
 } from "@/lib/format-kinds";
 import { SkillGuideEditor } from "./skill-guide-editor";
 import { lookFromSuggestion, type LookSuggestion } from "@/lib/clip-editor/look-from-example";
+import { copyBringsLine } from "@/lib/formats/format-copy";
+import { trackUsage } from "@/lib/usage/track";
 
 // ── Drafts ──────────────────────────────────────────────────────────────
 // Per browser (localStorage), per brand + platform (+ preset parent): a
@@ -195,6 +197,10 @@ interface LibraryFormat {
   brandLabel: string;
   instructions: string | null;
   isClippableFormat: boolean;
+  viewThreshold: number | null;
+  hasClipLook?: boolean;
+  hasDesignTemplate?: boolean;
+  hasNewsletterTemplate?: boolean;
   postTypes: string[];
   examples: { title: string | null; views: number | null }[];
   provenStatus: { isProven: boolean; reason: "proven" | "testing" | "stale" } | null;
@@ -425,6 +431,7 @@ export function AddFormatDialog({
   }
 
   function changeStart(next: Start) {
+    if (next === "library" && start !== "library") trackUsage("formats:copy:open", brand);
     setStart(next);
     setError(null);
   }
@@ -433,7 +440,10 @@ export function AddFormatDialog({
     setPickedLibraryId(f.id);
     setName(f.name);
     setInstructions(f.instructions ?? "");
+    if (f.viewThreshold != null) setViewThreshold(String(f.viewThreshold));
   }
+  const pickedLibrary =
+    start === "library" && pickedLibraryId ? (library ?? []).find((f) => f.id === pickedLibraryId) ?? null : null;
 
   const needsAccount = platformAccounts.length > 0;
   const missing: string[] = [];
@@ -511,10 +521,13 @@ export function AddFormatDialog({
           ...formatKindSettings(kind),
           // The examples showed the shape — it beats the platform default.
           ...(exampleAspect ? { clipAspectRatio: exampleAspect } : {}),
+          // Copied: the source's clip look / design / newsletter sections come too.
+          ...(pickedLibrary ? { copyFromFormatId: pickedLibrary.id } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.id) throw new Error(json?.error ?? `HTTP ${res.status}`);
+      if (pickedLibrary) trackUsage("formats:copy:create", brand);
       await saveExampleLook(json.id);
       clearDraft(key);
       onClose();
@@ -579,7 +592,7 @@ export function AddFormatDialog({
           {showLibraryList && (
             <div className="flex flex-col gap-1.5" data-testid="add-format-library">
               <span className="text-xs text-muted-foreground">
-                Top {kind.label} formats from other brands — pick one to copy its Skill.
+                Top {kind.label} formats from other brands — pick one to copy its setup.
               </span>
               {library === null ? (
                 <span className="flex h-9 items-center gap-2 text-xs text-muted-foreground">
@@ -620,13 +633,20 @@ export function AddFormatDialog({
             </div>
           )}
           {start === "library" && pickedLibraryId && (
-            <button
-              type="button"
-              onClick={() => setPickedLibraryId(null)}
-              className="self-start text-xs text-primary hover:underline"
-            >
-              ← Pick a different one
-            </button>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setPickedLibraryId(null)}
+                className="text-primary hover:underline"
+              >
+                ← Pick a different one
+              </button>
+              {pickedLibrary && copyBringsLine(pickedLibrary) && (
+                <span className="text-muted-foreground" data-testid="add-format-copy-brings">
+                  {copyBringsLine(pickedLibrary)}
+                </span>
+              )}
+            </div>
           )}
 
           {!showLibraryList && (
