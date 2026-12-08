@@ -14,6 +14,7 @@ import { CoverImg } from "./cover-img";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { CopyFormatToBrandDialog } from "@/components/dashboard/copy-format-to-brand-dialog";
+import { FormatCopySource } from "@/components/dashboard/format-copy-source";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -1337,6 +1338,17 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
           {metrics.totalPosts} published post{metrics.totalPosts === 1 ? "" : "s"}
           {metrics.lastPublished && ` · last published ${formatDate(metrics.lastPublished)}`}
         </p>
+        <FormatCopySource
+          brand={brand}
+          formatId={formatId}
+          canEdit={canEdit}
+          onPulled={() => {
+            // The Skill box reads the re-fetched format; the look/design
+            // cards remount to re-read their templates.
+            void refreshQuietly();
+            setDesignOpenKey((k) => k + 1);
+          }}
+        />
       </div>
 
       {/* Stats */}
