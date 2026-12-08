@@ -860,13 +860,27 @@ function TextEditor({ el, onSave, onClose }: { el: DesignTextElement; onSave: (s
   const change = (next: RichText, sel: [number, number]) => {
     remember();
     rich.current = next;
-    draw(sel);
+    // While the colour picker is open, don't put the selection back in the
+    // box: Chrome would pull focus out of the hex field mid-keystroke and the
+    // Enter that applied the colour would replace the text. Closing the
+    // picker restores the selection (onPickerOpenChange).
+    draw(pickerOpen.current ? undefined : sel);
     setLiveSpans(richToSpans(rich.current));
     refreshActive();
   };
 
   const doc = useDesign((s) => s.doc);
   const usedColors = useMemo(() => colorsInDesignDoc(doc), [doc]);
+  // Word-highlight colours already used anywhere in this design (e.g. the
+  // template's accent), as one-click buttons beside the presets.
+  const docHighlights = useMemo(() => {
+    const presets = new Set(HIGHLIGHT_PRESETS.map(([c]) => c));
+    const seen = new Set<string>();
+    for (const page of doc.pages)
+      for (const e of page.elements)
+        if (e.type === "text") for (const s of e.spans) if (s.color && !presets.has(s.color.toUpperCase())) seen.add(s.color.toUpperCase());
+    return [...seen].slice(0, 4);
+  }, [doc]);
   // The custom-colour picker takes focus from the box, so remember the
   // selection when it opens and don't treat that blur as leaving the editor.
   const pickerOpen = useRef(false);
@@ -999,14 +1013,27 @@ function TextEditor({ el, onSave, onClose }: { el: DesignTextElement; onSave: (s
       />
       <div
         className="absolute -top-16 left-0 flex items-center gap-2 rounded-lg bg-popover p-2 text-[20px] shadow-lg"
-        onMouseDown={(e) => e.preventDefault()}
+        // Keep the text box focused when a toolbar button is pressed. The colour
+        // popover is portalled but React still bubbles its events here, so only
+        // block presses that are really inside the toolbar — or its hex field
+        // could never take focus.
+        onMouseDown={(e) => {
+          if (e.currentTarget.contains(e.target as Node)) e.preventDefault();
+        }}
       >
         <span className="text-muted-foreground">Select words, then:</span>
-        {[
-          ["#FF3B3B", "Red"],
-          ["#22E07A", "Green"],
-          ["#FFE14D", "Yellow"],
-        ].map(([c, label]) => (
+        {docHighlights.map((c) => (
+          <button
+            key={c}
+            type="button"
+            title={`Used in this design · ${c}`}
+            aria-label={`Highlight ${c}`}
+            onClick={() => format({ color: c })}
+            className="size-8 rounded border border-black/15"
+            style={{ background: c }}
+          />
+        ))}
+        {HIGHLIGHT_PRESETS.map(([c, label]) => (
           <button key={c} type="button" onClick={() => format({ color: c })} className="rounded px-3 py-1 font-semibold text-black" style={{ background: c }}>
             {label}
           </button>
@@ -1042,6 +1069,12 @@ function TextEditor({ el, onSave, onClose }: { el: DesignTextElement; onSave: (s
     </div>
   );
 }
+
+const HIGHLIGHT_PRESETS: Array<[string, string]> = [
+  ["#FF3B3B", "Red"],
+  ["#22E07A", "Green"],
+  ["#FFE14D", "Yellow"],
+];
 
 /** Draw the model into the editable box: one span per run, styled the way
  *  the stage draws it. A trailing <br> lets a final empty line show. */
