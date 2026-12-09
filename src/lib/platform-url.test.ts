@@ -7,6 +7,7 @@ import {
   isShortPostLink,
   isFacebookShareLink,
   looseUrlKey,
+  normalizeAccountInput,
   parseLinkedInAccountInput,
 } from "./platform-url";
 
@@ -275,5 +276,80 @@ describe("handleFromProfileUrl", () => {
     expect(handleFromProfileUrl("  someone ")).toBe("someone");
     expect(handleFromProfileUrl("https://www.facebook.com/page")).toBe("https://www.facebook.com/page");
     expect(handleFromProfileUrl("acme-inc")).toBe("acme-inc");
+  });
+});
+
+describe("normalizeAccountInput", () => {
+  // Prod 2026-12-08: a new brand's Instagram account was added once as
+  // "https://www.instagram.com/<name>/" and once as "<name>" — the unique
+  // index (platform, lower(handle)) saw two different handles, so the brand
+  // got the account twice. Both inputs must store the same handle.
+  it("stores a pasted profile link and the bare handle as the same handle", () => {
+    const link = normalizeAccountInput("instagram", "https://www.instagram.com/someone/");
+    const bare = normalizeAccountInput("instagram", "@someone");
+    expect(link).toEqual({ ok: true, handle: "someone", url: null });
+    expect(bare).toEqual(link);
+  });
+
+  it("does the same for the other handle-keyed platforms", () => {
+    expect(normalizeAccountInput("youtube", "https://www.youtube.com/@SomeChannel")).toEqual({
+      ok: true,
+      handle: "SomeChannel",
+      url: null,
+    });
+    expect(normalizeAccountInput("tiktok", "tiktok.com/@someone?lang=en")).toMatchObject({ handle: "someone" });
+    expect(normalizeAccountInput("x", "https://x.com/someone")).toMatchObject({ handle: "someone" });
+    expect(normalizeAccountInput("threads", "https://www.threads.net/@someone")).toMatchObject({ handle: "someone" });
+  });
+
+  // Prod 2026-12-08: "linkedin.com/company <slug>" (space for the slash) was
+  // stored verbatim as the handle, with no company url, and synced nothing.
+  it("reads a LinkedIn company page typed with a space for the slash", () => {
+    expect(normalizeAccountInput("linkedin", "linkedin.com/company the-acme-channel")).toEqual({
+      ok: true,
+      handle: "the-acme-channel",
+      url: "https://www.linkedin.com/company/the-acme-channel",
+    });
+  });
+
+  it("keeps the LinkedIn company url (the sync reads company vs personal from it)", () => {
+    expect(normalizeAccountInput("linkedin", "https://www.linkedin.com/company/acme/")).toEqual({
+      ok: true,
+      handle: "acme",
+      url: "https://www.linkedin.com/company/acme",
+    });
+    expect(normalizeAccountInput("linkedin", "linkedin.com/company/12345").ok).toBe(false);
+  });
+
+  it("refuses a handle with spaces on a synced platform, with a plain reason", () => {
+    const r = normalizeAccountInput("instagram", "some one");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/one word/);
+    expect(normalizeAccountInput("linkedin", "acme marketing").ok).toBe(false);
+  });
+
+  it("refuses a YouTube channel-id link (it has no handle in it)", () => {
+    const r = normalizeAccountInput("youtube", "https://www.youtube.com/channel/UCabc123");
+    expect(r.ok).toBe(false);
+  });
+
+  it("leaves newsletter / other accounts as typed (minus a leading @)", () => {
+    expect(normalizeAccountInput("newsletter", "Weekly Digest")).toEqual({
+      ok: true,
+      handle: "Weekly Digest",
+      url: null,
+    });
+  });
+
+  it("gives Facebook its canonical page url", () => {
+    expect(normalizeAccountInput("facebook", "https://www.facebook.com/acme")).toEqual({
+      ok: true,
+      handle: "acme",
+      url: "https://www.facebook.com/acme",
+    });
+  });
+
+  it("refuses an empty handle", () => {
+    expect(normalizeAccountInput("instagram", "  ").ok).toBe(false);
   });
 });

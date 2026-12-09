@@ -443,7 +443,7 @@ export function AccountsSettingsContent({
                     ? "linkedin.com/company/your-company"
                     : newPlatform === "facebook"
                       ? "facebook.com/starterstory"
-                      : "starterstory"
+                      : "starterstory or a profile link"
                 }
                 value={newHandle}
                 onChange={(e) => setNewHandle(e.target.value)}

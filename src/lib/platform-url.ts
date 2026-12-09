@@ -231,7 +231,9 @@ export function parseLinkedInAccountInput(raw: string): LinkedInAccountInput {
   if (!input) return { ok: false, error: "handle cannot be empty" };
 
   const company =
-    input.match(/linkedin\.com\/company\/([^/?#\s]+)/i) ??
+    // `[\/\s]+`: a hand-typed "linkedin.com/company hubspot" (space for the
+    // slash) is the same company page — prod 2026-12-08 saved one verbatim.
+    input.match(/linkedin\.com\/company[\/\s]+([^/?#\s]+)/i) ??
     input.match(/^company\/([^/?#\s]+)/i);
   if (company) {
     const slug = company[1];
@@ -253,7 +255,7 @@ export function parseLinkedInAccountInput(raw: string): LinkedInAccountInput {
   }
 
   const personal =
-    input.match(/linkedin\.com\/in\/([^/?#\s]+)/i) ??
+    input.match(/linkedin\.com\/in[\/\s]+([^/?#\s]+)/i) ??
     input.match(/^in\/([^/?#\s]+)/i);
   if (personal) {
     const slug = personal[1];
@@ -476,4 +478,56 @@ export function handleFromProfileUrl(raw: string): string {
   // youtube.com/c/<name> and /user/<name> carry the name one segment later.
   const seg = /^(c|user)$/i.test(segments[0] ?? "") ? segments[1] : segments[0];
   return seg ? seg.replace(/^@/, "") : input;
+}
+
+/** Platforms whose handle goes to Scrape Creators as one word. */
+const ONE_WORD_HANDLE = new Set(["youtube", "instagram", "x", "tiktok", "threads", "linkedin"]);
+
+export type AccountInput =
+  | { ok: true; handle: string; url: string | null }
+  | { ok: false; error: string };
+
+/**
+ * Whatever someone types or pastes into an account's Handle field (add OR
+ * edit) → the stored `(handle, url)` pair. One path for both, so a pasted
+ * profile link and the bare handle land on the same row: the unique index
+ * is `(platform, lower(handle))`, and a URL-shaped handle slipped past it
+ * (prod 2026-12-08: a new brand got its Instagram and LinkedIn accounts
+ * twice — once as a link, once as the handle — and the link copies synced
+ * nothing). LinkedIn / Facebook keep their own parsers (their URL is
+ * load-bearing); the rest take the handle out of a profile link. `url` is
+ * null when the input carries none — callers keep whatever they had.
+ */
+export function normalizeAccountInput(platform: string, raw: string): AccountInput {
+  const input = (raw ?? "").trim();
+  if (!input) return { ok: false, error: "handle cannot be empty" };
+  if (platform === "linkedin") {
+    const r = parseLinkedInAccountInput(input);
+    if (!r.ok) return r;
+    if (/\s/.test(r.handle)) return { ok: false, error: oneWordError(platform) };
+    return { ok: true, handle: r.handle, url: r.url };
+  }
+  if (platform === "facebook") {
+    const r = parseFacebookAccountInput(input);
+    return r.ok ? { ok: true, handle: r.handle, url: r.url } : r;
+  }
+  if (!ONE_WORD_HANDLE.has(platform)) {
+    return { ok: true, handle: input.replace(/^@/, ""), url: null };
+  }
+  if (platform === "youtube" && /youtube\.com\/channel\//i.test(input)) {
+    return {
+      ok: false,
+      error:
+        "That's a channel-id link. Use the channel's @handle instead (it's under the channel name on YouTube).",
+    };
+  }
+  const handle = handleFromProfileUrl(input).replace(/^@/, "").replace(/\/+$/, "");
+  if (!handle || /[\s/]/.test(handle)) {
+    return { ok: false, error: oneWordError(platform) };
+  }
+  return { ok: true, handle, url: null };
+}
+
+function oneWordError(platform: string): string {
+  return `A ${platform} handle is one word. Paste the profile link or just the name (e.g. @someone).`;
 }

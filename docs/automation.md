@@ -2349,7 +2349,7 @@ On the first transition into `Published`, `src/app/api/production-items/route.ts
 
 | Phase | Trigger | Effect |
 |---|---|---|
-| Create | manual `POST /api/accounts` (or seeded once during accounts rollout) | row in `accounts`, `isActive=true`; for any SC-supported platform auto-enqueues `account-refresh` + `account-content-sync` with `mode=backfill, maxPages=50` (X / Threads fall through to single-page latest inside the task) |
+| Create | manual `POST /api/accounts` (or seeded once during accounts rollout) | handle normalised by `normalizeAccountInput` (`src/lib/platform-url.ts`, also used by the edit `PATCH`): a pasted profile link becomes the bare handle, so the same account added again 409s on the `(platform, lower(handle))` index instead of making a second, link-shaped copy (2026-12-09); row in `accounts`, `isActive=true`; for any SC-supported platform auto-enqueues `account-refresh` + `account-content-sync` with `mode=backfill, maxPages=50` (X / Threads fall through to single-page latest inside the task) |
 | Refresh (manual) | `POST /api/accounts/[id]/refresh?mode=async` (or `?mode=sync` for in-line) | enqueues `account-refresh` |
 | Refresh (auto) | `account-refresh-sweep` cron, Mon 17:00 UTC | one `account-refresh` per active SC-supported account |
 | Refresh execution | `account-refresh` task | overwrites `displayName, avatarUrl, bio, followerCount, ..., metadata`; writes `lastRefreshError` on failure |

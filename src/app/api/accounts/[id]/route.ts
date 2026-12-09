@@ -5,6 +5,7 @@ import { brandOfAccount } from "@/lib/brand-access";
 import { db } from "@/lib/db";
 import { accounts, productionItems } from "@/lib/db/schema";
 import { getAccountById } from "@/lib/db/accounts";
+import { normalizeAccountInput } from "@/lib/platform-url";
 
 const VALID_PLATFORMS = new Set([
   "youtube",
@@ -51,16 +52,7 @@ export async function PATCH(
   };
   let identityChanged = false;
 
-  if (typeof body.handle === "string") {
-    const clean = body.handle.trim().replace(/^@/, "");
-    if (!clean) {
-      return NextResponse.json({ error: "handle cannot be empty" }, { status: 400 });
-    }
-    if (clean !== existing.handle) {
-      patch.handle = clean;
-      identityChanged = true;
-    }
-  }
+  // Validate the platform first: the handle is read in its terms.
   if (typeof body.platform === "string" && body.platform !== existing.platform) {
     if (!VALID_PLATFORMS.has(body.platform)) {
       return NextResponse.json(
@@ -70,6 +62,24 @@ export async function PATCH(
     }
     patch.platform = body.platform;
     identityChanged = true;
+  }
+  // Same normaliser as create (normalizeAccountInput): a pasted profile
+  // link becomes the handle, and LinkedIn / Facebook keep their URL —
+  // the LinkedIn sync reads company-vs-personal from it.
+  let nextUrl: string | null = null;
+  if (typeof body.handle === "string") {
+    const parsed = normalizeAccountInput(
+      patch.platform ?? existing.platform,
+      body.handle
+    );
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    nextUrl = parsed.url;
+    if (parsed.handle !== existing.handle) {
+      patch.handle = parsed.handle;
+      identityChanged = true;
+    }
   }
   if (typeof body.isActive === "boolean" && body.isActive !== existing.isActive) {
     patch.isActive = body.isActive;
@@ -108,7 +118,7 @@ export async function PATCH(
     patch.verified = null;
     patch.location = null;
     patch.externalId = null;
-    patch.url = null;
+    patch.url = nextUrl;
     patch.metadata = null;
     patch.lastRefreshedAt = null;
     patch.lastRefreshError = null;
