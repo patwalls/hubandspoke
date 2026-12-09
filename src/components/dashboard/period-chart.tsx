@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import {
@@ -19,6 +20,8 @@ import type { Period } from "@/types";
 import { axisTicks, periodAxisLabel } from "@/lib/period-chart";
 import { compareDelta, formatDateRange, formatDeltaPct, type Delta } from "@/lib/report-compare";
 import { cn } from "@/lib/utils";
+import { trackUsage } from "@/lib/usage/track";
+import { periodIndexFromChartClick } from "@/lib/period-chart";
 
 /** The chart views PeriodTable can swap its table for. */
 export type ChartView = "lines" | "multiples" | "stacked";
@@ -87,6 +90,10 @@ interface PeriodChartProps {
    *  dotted and says the change. */
   compare?: ChartCompare | null;
   formatValue: (v: number) => string;
+  /** Where clicking a period goes: the posts behind that point (the same
+   *  link as the table's Total cell for that period). null = not clickable
+   *  (nothing posted, or no brand to link into). Lines + Stacked only. */
+  periodHref?: (i: number) => string | null;
 }
 
 export function formatPeriodRange(p: Period): string {
@@ -342,7 +349,9 @@ function SeriesChart({
   totalSeries,
   compare,
   formatValue,
+  periodHref,
 }: PeriodChartProps) {
+  const router = useRouter();
   const lines = view === "lines";
   // Off by default: the total dwarfs every series and flattens them.
   const [showTotal, setShowTotal] = useState(false);
@@ -434,6 +443,7 @@ function SeriesChart({
               before: comparePeriod ? (s.compare?.values[i] ?? 0) : undefined,
             }))}
             total={periodTotals?.[i]}
+            opensPosts={Boolean(periodHref?.(i))}
             totalBefore={
               comparePeriod && periodTotals ? (totalSeries?.compare?.values[i] ?? 0) : undefined
             }
@@ -531,6 +541,18 @@ function SeriesChart({
 
   const stackCompare = !lines && Boolean(compare);
 
+  // A click anywhere over a period opens the posts behind it.
+  const openPeriod = periodHref
+    ? (state: unknown) => {
+        const i = periodIndexFromChartClick(state, periods.length);
+        const href = i === null ? null : periodHref(i);
+        if (!href) return;
+        trackUsage(`dashboard:chart:open:${view}`);
+        router.push(href);
+      }
+    : undefined;
+  const clickable = periodHref ? "cursor-pointer" : undefined;
+
   return (
     <div className="px-3 sm:px-5 pt-4 pb-3">
       <Legend
@@ -552,7 +574,12 @@ function SeriesChart({
       <div style={{ height: CHART_HEIGHT }} className="mt-3 -ml-2">
         <ResponsiveContainer width="100%" height="100%">
           {lines ? (
-            <LineChart data={rows} margin={{ top: 8, right: 28, bottom: 0, left: 0 }}>
+            <LineChart
+              data={rows}
+              margin={{ top: 8, right: 28, bottom: 0, left: 0 }}
+              onClick={openPeriod}
+              className={clickable}
+            >
               {axes}
               {tooltip}
               {totalLine && lineSet("t", totalLine, 2.5)}
@@ -563,6 +590,8 @@ function SeriesChart({
               data={rows}
               margin={{ top: 8, right: 28, bottom: 0, left: 0 }}
               barCategoryGap="22%"
+              onClick={openPeriod}
+              className={clickable}
             >
               {axes}
               {tooltip}
@@ -732,6 +761,7 @@ function ChartTooltip({
   total,
   totalBefore,
   formatValue,
+  opensPosts = false,
 }: {
   period: Period;
   partial: boolean;
@@ -741,6 +771,8 @@ function ChartTooltip({
   total?: number;
   totalBefore?: number;
   formatValue: (v: number) => string;
+  /** Clicking the period opens its posts: say so, quietly, at the foot. */
+  opensPosts?: boolean;
 }) {
   const sorted = [...entries].sort((a, b) => b.value - a.value);
   const cols = comparePeriod ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]";
@@ -805,6 +837,9 @@ function ChartTooltip({
         <div className="mt-1 flex justify-end">
           <DeltaBadge variant="text" delta={compareDelta(total, totalBefore)} />
         </div>
+      )}
+      {opensPosts && (
+        <div className="mt-1.5 text-[10px] text-muted-foreground">Click to see these posts</div>
       )}
     </div>
   );

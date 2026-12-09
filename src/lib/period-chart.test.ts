@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { axisTicks, capSeries, inProgressIndex, openDayIndices, periodAxisLabel, SERIES_SLOTS } from "./period-chart";
+import {
+  axisTicks,
+  capSeries,
+  inProgressIndex,
+  openDayIndices,
+  periodAxisLabel,
+  periodIndexFromChartClick,
+  SERIES_SLOTS,
+} from "./period-chart";
 
 describe("inProgressIndex", () => {
   const periods = [
@@ -93,5 +101,22 @@ describe("axisTicks", () => {
       { label: "Jan 2027", start: "2027-01-01", end: "2027-01-31" },
     ];
     expect(axisTicks(months, 3).map((t) => t.text)).toEqual(["Nov 2026", "Dec", "Jan 2027"]);
+  });
+});
+
+describe("periodIndexFromChartClick", () => {
+  it("reads the hovered period from Recharts' click state", () => {
+    expect(periodIndexFromChartClick({ activeTooltipIndex: 3 }, 13)).toBe(3);
+    // Recharts 3 can hand it over as a string.
+    expect(periodIndexFromChartClick({ activeTooltipIndex: "0" }, 13)).toBe(0);
+    expect(periodIndexFromChartClick({ activeIndex: 2 }, 13)).toBe(2);
+  });
+  it("is null for a click that wasn't over a period", () => {
+    expect(periodIndexFromChartClick(null, 13)).toBeNull();
+    expect(periodIndexFromChartClick({}, 13)).toBeNull();
+    expect(periodIndexFromChartClick({ activeTooltipIndex: null }, 13)).toBeNull();
+    expect(periodIndexFromChartClick({ activeTooltipIndex: "" }, 13)).toBeNull();
+    expect(periodIndexFromChartClick({ activeTooltipIndex: 13 }, 13)).toBeNull();
+    expect(periodIndexFromChartClick({ activeTooltipIndex: "1.5" }, 13)).toBeNull();
   });
 });

@@ -18,6 +18,7 @@ import { BrandAvatar } from "@/components/ui/brand-avatar";
 import { PLATFORM_META, POST_TYPE_SHORT_LABEL, toPlatform } from "@/lib/platforms";
 import type { PostType } from "@/lib/platform-field-schemas";
 import { cn } from "@/lib/utils";
+import { trackUsage } from "@/lib/usage/track";
 import { capSeries, inProgressIndex, openDayIndices } from "@/lib/period-chart";
 import { formatDateRange } from "@/lib/report-compare";
 import {
@@ -696,7 +697,10 @@ export function PeriodTable({
                 aria-checked={active}
                 disabled={o.disabled}
                 title={o.disabled ? "Views per post is an average, so it can't stack" : o.label}
-                onClick={() => setView(o.key)}
+                onClick={() => {
+                  if (o.key !== effectiveView) trackUsage(`dashboard:chart-view:${o.key}`);
+                  setView(o.key);
+                }}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
                   active
@@ -756,6 +760,18 @@ export function PeriodTable({
           totalSeries={chart.totalSeries}
           compare={chartCompare}
           formatValue={formatValue}
+          periodHref={
+            linkable
+              ? (i) => {
+                  const p = periods[i];
+                  const any =
+                    chart.series.some((s) => (s.values[i] ?? 0) > 0) ||
+                    (chart.totalSeries?.values[i] ?? 0) > 0;
+                  // The table's Total cell for this period: every post in it.
+                  return p && any ? buildContentUrl(brand!, null, p.start, p.end) : null;
+                }
+              : undefined
+          }
         />
       ) : (
       <div className="overflow-x-auto">

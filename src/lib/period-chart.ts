@@ -97,3 +97,19 @@ export function capSeries<T extends { total: number }>(
   const rest = series.filter((s) => !keep.has(s));
   return [...series.filter((s) => keep.has(s)), fold(rest)];
 }
+
+/**
+ * Which period a click on a Recharts chart landed on, or null. Recharts 3
+ * hands the chart's onClick its hover state, where the index arrives as
+ * `activeTooltipIndex` (a number, or a string like "3") — and is missing
+ * when the click wasn't over a period (the axis gutter, the legend).
+ */
+export function periodIndexFromChartClick(state: unknown, count: number): number | null {
+  if (!state || typeof state !== "object") return null;
+  const raw = (state as { activeTooltipIndex?: unknown; activeIndex?: unknown }).activeTooltipIndex ??
+    (state as { activeIndex?: unknown }).activeIndex;
+  if (raw === null || raw === undefined || raw === "") return null;
+  const i = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isInteger(i) || i < 0 || i >= count) return null;
+  return i;
+}
