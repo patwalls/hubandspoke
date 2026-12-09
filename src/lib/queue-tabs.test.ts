@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildQueueTabs, queueTabHref, matchQueueTabs } from "./queue-tabs";
+import { buildQueueTabs, queueTabHref, matchQueueTabs, formatQueueTabHref } from "./queue-tabs";
 
 describe("buildQueueTabs", () => {
   const formats = [
@@ -74,5 +74,20 @@ describe("matchQueueTabs", () => {
   it("an empty query or the All tab's name offers nothing", () => {
     expect(matchQueueTabs(tabs, "   ")).toEqual([]);
     expect(matchQueueTabs(tabs, "all")).toEqual([]);
+  });
+});
+
+describe("formatQueueTabHref", () => {
+  it("links a clippable format to the tab the Queue builds for it", () => {
+    // Same slug rule as buildQueueTabs' per-format tabs (getClippableFormats).
+    expect(formatQueueTabHref("starter-story", { name: "Repackage Section w/ Hook", isClippableFormat: true })).toBe(
+      "/starter-story/queue/repackage-section-w-hook",
+    );
+  });
+
+  it("gives no link when the format has no tab of its own", () => {
+    expect(formatQueueTabHref("starter-story", { name: "Framework Carousel", isClippableFormat: false })).toBeNull();
+    expect(formatQueueTabHref("starter-story", { name: "!!!", isClippableFormat: true })).toBeNull();
+    expect(formatQueueTabHref("starter-story", { name: null, isClippableFormat: true })).toBeNull();
   });
 });

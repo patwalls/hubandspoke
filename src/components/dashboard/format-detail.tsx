@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { BackLink } from "./back-link";
+import { formatQueueTabHref } from "@/lib/queue-tabs";
+import { trackUsage } from "@/lib/usage/track";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { statusClassWithPalette } from "@/lib/badge-colors";
@@ -1241,6 +1243,7 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
       )}
       {/* Breadcrumb + autosave indicator + actions */}
       <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
         <BackLink
           brand={brand}
           listKey="formats"
@@ -1249,6 +1252,23 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
         >
           ← Formats
         </BackLink>
+        {/* A clip format's own Queue tab, one click away — people tuning a
+            format hop to its ideas and back (format-opens-its-queue M1). */}
+        {(() => {
+          const queueHref = formatQueueTabHref(brand, { name: data.format.name, isClippableFormat });
+          return queueHref ? (
+            <Link
+              href={queueHref}
+              onClick={() => trackUsage("formats:open-queue-tab", brand)}
+              className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+              title="This format's clip ideas, in its own Queue tab"
+              data-testid="format-queue-tab-link"
+            >
+              Its Queue tab →
+            </Link>
+          ) : null;
+        })()}
+        </div>
         <div className="flex items-center gap-3">
           {saveState.kind === "saving" && (
             <span className="text-xs text-muted-foreground">Saving…</span>
