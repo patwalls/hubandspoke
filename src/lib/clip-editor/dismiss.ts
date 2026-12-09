@@ -7,7 +7,11 @@
  * there), and Esc is what people press to let go of a selection. Either one
  * closed the whole editor, and reopening reloads the source video.
  *
- * Rules: a press outside (or focus leaving) never closes an editor. Esc lets
+ * Rules: focus leaving never closes an editor, and a press outside closes it
+ * only when nothing was changed since it opened (a peek — someone opening idea
+ * after idea to watch the moment and clicking away, 2026-12-09: 7 of a
+ * producer's 13 peeks hit the old "stays open" and needed a second close).
+ * Once anything was edited, a press outside is ignored. Esc lets
  * go of one thing at a time — the field you're typing in, then highlighted
  * transcript words, then the layer picked on the stage — and closes the editor
  * only when there is nothing left to let go of (so Esc-to-close still works).
@@ -16,7 +20,8 @@
 /** Base UI's close reasons that must not close an editor. */
 const STRAY_REASONS = new Set(["outside-press", "focus-out"]);
 
-export function editorIgnoresClose(reason: string): boolean {
+export function editorIgnoresClose(reason: string, opts: { untouched?: boolean } = {}): boolean {
+  if (reason === "outside-press" && opts.untouched) return false;
   return STRAY_REASONS.has(reason);
 }
 

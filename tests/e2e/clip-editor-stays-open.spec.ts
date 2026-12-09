@@ -8,6 +8,9 @@ import { createDefaultDoc } from "../../src/lib/clip-editor/doc";
 // you're typing in, and only closes the editor when nothing is left to drop.
 // Before this, any of those closed the whole editor (and reloaded the video on
 // reopen). Same seeding as clip-editor-skip-run-up.spec.ts.
+// 2026-12-09: a click outside DOES close an editor nothing was changed in (a
+// peek) — a producer opening idea after idea hit "stays open" on 7 of 13
+// peeks and had to close each one a second time.
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 test.setTimeout(120_000);
@@ -23,7 +26,7 @@ const words = [
   ...at("it works because nobody else in our niche bothers to do it by hand anymore at all", 40),
 ].map((w, index) => ({ index, ...w }));
 
-test("stray clicks and Esc on a selection keep the clip editor open; Esc with nothing selected closes it", async ({ page }) => {
+test("a click outside closes an untouched editor; once edited, stray clicks and Esc on a selection keep it open; Esc with nothing selected closes it", async ({ page }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     const stamp = Date.now();
@@ -91,10 +94,12 @@ test("stray clicks and Esc on a selection keep the clip editor open; Esc with no
     const editor = page.getByText("Editor beta");
     await expect(editor).toBeVisible({ timeout: 20_000 });
 
-    // 1. A click on the strip around the editor doesn't close it.
-    await page.mouse.click(4, 500);
+    // 1. Nothing changed yet (a peek): a click on the strip closes it.
     await page.waitForTimeout(400);
-    await expect(editor).toBeVisible();
+    await page.mouse.click(4, 500);
+    await expect(editor).toBeHidden({ timeout: 10_000 });
+    await row.click();
+    await expect(editor).toBeVisible({ timeout: 20_000 });
 
     // 2. Esc with words highlighted drops the highlight, not the editor.
     await page.locator("[data-pos].text-foreground").nth(3).click();
@@ -111,6 +116,13 @@ test("stray clicks and Esc on a selection keep the clip editor open; Esc with no
     await page.getByRole("button", { name: "Text", exact: true }).last().click();
     const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Text 1" }) });
     await expect(panel).toHaveClass(/border-sky-400/);
+
+    // 3b. Now that something changed (a text layer added), a click on the
+    //     strip around the editor doesn't close it.
+    await page.mouse.click(4, 500);
+    await page.waitForTimeout(400);
+    await expect(editor).toBeVisible();
+    await expect(panel).toBeVisible();
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
     await page.keyboard.press("Escape");
     await expect(editor).toBeVisible();
