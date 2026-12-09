@@ -217,7 +217,7 @@ export function derivePlatformContentId(
  * catch it and return a help message instead of silently storing an account
  * that will fail every sync and get auto-deactivated.
  *
- * Accepts: full profile/company URLs, admin URLs (slug is taken from the
+ * Accepts: full profile/company/school URLs, admin URLs (slug is taken from the
  * `/company/<slug>/admin/...` prefix), bare `company/<slug>` / `in/<slug>`,
  * and a bare handle (left as-is, url null — refresh probes both kinds).
  */
@@ -233,8 +233,11 @@ export function parseLinkedInAccountInput(raw: string): LinkedInAccountInput {
   const company =
     // `[\/\s]+`: a hand-typed "linkedin.com/company hubspot" (space for the
     // slash) is the same company page — prod 2026-12-08 saved one verbatim.
-    input.match(/linkedin\.com\/company[\/\s]+([^/?#\s]+)/i) ??
-    input.match(/^company\/([^/?#\s]+)/i);
+    // `school`: an academy / university page is an organisation page too;
+    // LinkedIn serves it at /company/<slug> as well, so it is stored there
+    // (the company endpoints and the sync's "/company/" check read that).
+    input.match(/linkedin\.com\/(?:company|school)[\/\s]+([^/?#\s]+)/i) ??
+    input.match(/^(?:company|school)\/([^/?#\s]+)/i);
   if (company) {
     const slug = company[1];
     if (/^\d+$/.test(slug)) {

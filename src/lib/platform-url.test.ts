@@ -81,6 +81,29 @@ describe("parseLinkedInAccountInput", () => {
     });
   });
 
+  // Prod 2026-12-02: an academy's page pasted as linkedin.com/school/<slug>
+  // was stored verbatim with no url, so sync called it a personal profile
+  // ("Not supported") and it never synced. School pages are organisation
+  // pages: LinkedIn serves them at /company/<slug> too, which is what the
+  // company endpoints and the sync's "/company/" check read.
+  it("reads a LinkedIn school page as an organisation page", () => {
+    expect(
+      parseLinkedInAccountInput("https://www.linkedin.com/school/acme-academy/")
+    ).toEqual({
+      ok: true,
+      handle: "acme-academy",
+      url: "https://www.linkedin.com/company/acme-academy",
+      kind: "company",
+    });
+    expect(parseLinkedInAccountInput("school/acme-academy")).toMatchObject({
+      kind: "company",
+      url: "https://www.linkedin.com/company/acme-academy",
+    });
+    expect(
+      parseLinkedInAccountInput("linkedin.com/school/acme-academy/posts/?feedView=all")
+    ).toMatchObject({ handle: "acme-academy", kind: "company" });
+  });
+
   it("errors on empty input", () => {
     expect(parseLinkedInAccountInput("   ").ok).toBe(false);
   });
