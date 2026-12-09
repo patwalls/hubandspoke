@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-chart-opens-posts",
+    shippedAt: "2026-12-09T12:08:46Z",
+    kind: "feature",
+    title: "Click a week on the dashboard chart to see its posts",
+    body: "On the dashboard's Content Production card, switch to Lines or Stacked and click any week (or day): it opens the Content list for just those dates, so a spike or a dip is one click from the posts behind it.",
+    href: "/[brand]",
+    screen: "dashboard:chart:open:stacked",
+    audience: {
+      usersOf: ["/[brand]"],
+    },
+  },
+  {
     id: "2026-12-08-format-copy-pull-source",
     shippedAt: "2026-12-08T14:19:11Z",
     kind: "feature",
