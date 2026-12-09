@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { trackUsage } from "@/lib/usage/track";
 import { capSeries, inProgressIndex, openDayIndices } from "@/lib/period-chart";
 import { formatDateRange } from "@/lib/report-compare";
+import type { PeriodTopPost } from "@/lib/period-top-post";
 import {
   CompareSummary,
   PeriodChart,
@@ -193,6 +194,8 @@ interface PeriodTableProps {
   /** Why `compare` is missing: not picked ("off"), on its way, or failed.
    *  Leave unset on cards that don't offer a comparison (no headline). */
   compareStatus?: "ready" | "loading" | "failed" | "off";
+  /** Each period's most-viewed post, by period label: the chart tooltip names it. */
+  topPosts?: Record<string, PeriodTopPost>;
 }
 
 /** How the primary breakdown table buckets its per-(account, post_type) rows
@@ -227,6 +230,7 @@ export function PeriodTable({
   groupBy = "platform",
   compare = null,
   compareStatus,
+  topPosts,
 }: PeriodTableProps) {
   const [activeTab, setActiveTab] = useState<MetricKey>(tabs[0].key);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
@@ -663,6 +667,19 @@ export function PeriodTable({
     };
   })();
 
+  // The table cell a chart series stands for, as a Content-list filter: a
+  // group parent's, else the row's own. "Other" spans several rows → none.
+  const seriesFilter = (key: string): CellFilter => {
+    const group = groups?.groups.find((g) => g.key === key);
+    if (group) return groupParentFilter(group.key, group.meta);
+    if (!rows.includes(key)) return null;
+    const meta = rowMeta?.[key];
+    if (meta) return { kind: "account", accountId: meta.accountId, postType: meta.postType };
+    // A grouped table's "Misc" rows link to the period as a whole, as their cells do.
+    if (groups) return null;
+    return filterKey === "format" ? { kind: "format", format: key } : { kind: "platform", platform: key };
+  };
+
   const viewOptions: { key: TableView; label: string; icon: ReactNode; disabled?: boolean }[] = [
     { key: "table", label: "Table", icon: <Table2 className="size-3.5" /> },
     { key: "lines", label: "Lines", icon: <ChartLine className="size-3.5" /> },
@@ -760,6 +777,17 @@ export function PeriodTable({
           totalSeries={chart.totalSeries}
           compare={chartCompare}
           formatValue={formatValue}
+          topPost={topPosts ? (i) => topPosts[periods[i]?.label ?? ""] ?? null : undefined}
+          seriesHref={
+            linkable
+              ? (key, i) => {
+                  const p = periods[i];
+                  const s = chart.series.find((x) => x.key === key);
+                  const filter = s && (s.values[i] ?? 0) > 0 ? seriesFilter(key) : null;
+                  return p && filter ? buildContentUrl(brand!, filter, p.start, p.end) : null;
+                }
+              : undefined
+          }
           periodHref={
             linkable
               ? (i) => {

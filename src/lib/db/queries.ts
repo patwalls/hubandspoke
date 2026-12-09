@@ -1,3 +1,4 @@
+import { topPostByPeriod } from "@/lib/period-top-post";
 import { db } from "@/lib/db";
 import { productionItems, formats, brands, users, accounts, clipIdeas, transcripts, viewSnapshots, contentEvents, contentComments } from "@/lib/db/schema";
 import { aliasedTable, getTableColumns } from "drizzle-orm";
@@ -966,6 +967,19 @@ export async function getContentReport(
     }
   });
 
+  // Each period's most-viewed post, for the chart tooltip — same items and
+  // same period bucketing as the numbers above.
+  const topPostByPeriodLabel = topPostByPeriod(
+    items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      views: item.views,
+      viewsEstimated: item.viewsEstimated,
+      handle: accountByItemId.get(item.id)?.handle ?? null,
+      periodLabel: item.publishedDate ? (findPeriod(item.publishedDate, periods)?.label ?? null) : null,
+    }))
+  );
+
   // Calculate views per post
   const calcViewsPerPost = (
     production: MetricData,
@@ -1060,6 +1074,7 @@ export async function getContentReport(
       viewsPerPost: formatViewsPerPost,
     },
     items: reportItems,
+    topPostByPeriod: topPostByPeriodLabel,
     accountsById,
     channelSummary,
     weekProgress: getWeekProgress(weekStartDay),
