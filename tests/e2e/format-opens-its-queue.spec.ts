@@ -26,7 +26,7 @@ test("a clip format's page opens its Queue tab", async ({ page }) => {
 
     await page.goto(`/starter-story/formats/${plain.id}`);
     await dismissWhatsNew(page);
-    await expect(page.getByRole("link", { name: "← Formats" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("edit-format-guided")).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("format-queue-tab-link")).toHaveCount(0);
 
     await page.goto(`/starter-story/formats/${clip.id}`);
