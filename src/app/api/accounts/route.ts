@@ -6,7 +6,7 @@ import { fetchBrandBySlug } from "@/lib/db/brands";
 import { getAccounts, getAccountsForBrand } from "@/lib/db/accounts";
 import { enqueue } from "@/jobs/enqueue";
 import { platformSupportsLatest } from "@/lib/services/account-content-sync";
-import { parseLinkedInAccountInput, parseFacebookAccountInput } from "@/lib/platform-url";
+import { normalizeAccountInput } from "@/lib/platform-url";
 
 export async function GET(request: NextRequest) {
   const guard = await requireSession();
@@ -63,33 +63,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let cleanHandle = handle.trim().replace(/^@/, "");
-    let resolvedUrl = url ?? null;
-
-    // LinkedIn: the account kind (company vs personal) is load-bearing and
-    // lives in the URL. Parse whatever was pasted into a canonical
-    // `(handle, url)` pair and reject numeric company IDs up front — SC can't
-    // sync those, and storing one would just get the account auto-deactivated
-    // on its first sync. See parseLinkedInAccountInput for the full rationale.
-    if (platform === "linkedin") {
-      const parsed = parseLinkedInAccountInput(handle);
-      if (!parsed.ok) {
-        return NextResponse.json({ error: parsed.error }, { status: 400 });
-      }
-      cleanHandle = parsed.handle;
-      resolvedUrl = parsed.url ?? url ?? null;
+    // One normaliser for add and edit (normalizeAccountInput): a pasted
+    // profile link becomes the handle, so it collides with an existing
+    // account on the unique index instead of making a second copy.
+    // LinkedIn keeps its company/personal URL and refuses numeric company
+    // IDs; Facebook stores the canonical page URL.
+    const parsed = normalizeAccountInput(platform, handle);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-
-    // Facebook: SC requires a full page URL. Parse whatever was pasted into
-    // a canonical `(handle, url)` pair.
-    if (platform === "facebook") {
-      const parsed = parseFacebookAccountInput(handle);
-      if (!parsed.ok) {
-        return NextResponse.json({ error: parsed.error }, { status: 400 });
-      }
-      cleanHandle = parsed.handle;
-      resolvedUrl = parsed.url;
-    }
+    const cleanHandle = parsed.handle;
+    const resolvedUrl = parsed.url ?? url ?? null;
 
     const [row] = await db
       .insert(accounts)
