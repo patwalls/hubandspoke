@@ -145,6 +145,9 @@ const MARKS: ReadonlyArray<[match: string, feature: FeatureKey]> = [
   ["whats-new:open-list", "whats-new"],
   ["developers:", "developers"],
   ["formats:editor-rules:", "formats"],
+  // Format page → its ideas in the Queue (format-opens-its-queue M1–M3).
+  ["formats:open-queue-tab", "formats"],
+  ["formats:open-queue:", "formats"],
 ];
 
 // Marks fired because something was SHOWN, not because the person acted.

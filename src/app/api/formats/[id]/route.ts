@@ -16,6 +16,7 @@ import {
   staleProvenStatus,
 } from "@/lib/services/format-proven";
 import { formatSiblings, type FormatSibling } from "@/lib/formats/format-siblings";
+import { formatQueue, type FormatQueueLink } from "@/lib/formats/format-queue";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -92,6 +93,13 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     // works without it.
     const siblings: FormatSibling[] = await formatSiblings(format).catch((err) => {
       console.error("format siblings failed:", err);
+      return [];
+    });
+
+    // format-opens-its-queue M2/M3: where its waiting ideas sit in the
+    // Queue, and how many. Fail-soft.
+    const queue: FormatQueueLink[] = await formatQueue(format).catch((err) => {
+      console.error("format queue links failed:", err);
       return [];
     });
 
@@ -200,6 +208,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
         lastPublished,
       },
       siblings,
+      queue,
     });
   } catch (error) {
     console.error("Error fetching format detail:", error);

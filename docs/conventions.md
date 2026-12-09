@@ -60,6 +60,14 @@ pattern. Backfills (data, not schema) still go in `scripts/backfill-*.mjs`.
 If the schema change adds/removes/renames a feature's backing table or major
 column, also update `docs/features.md`.
 
+**Correlated subqueries in a select's fields: write the outer column out by
+hand.** On a single-table `db.select({...}).from(t)` drizzle renders `${t.id}`
+inside a field's `sql` as a bare `"id"` — inside `(select … from other o where
+o.item_id = "id")` that binds to the *inner* table's `id`, and the query
+quietly returns nothing. Spell it `"production_items"."id"` (joined selects
+and `where` clauses are qualified, so they're safe). Caught 2026-12-09 by
+`format-queue.integration.test.ts`.
+
 ## Statuses — per-brand, not in code
 
 Production-item statuses live in `brand_statuses` (one row per brand × name),

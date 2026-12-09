@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-format-queue-waiting",
+    shippedAt: "2026-12-09T21:26:35Z",
+    kind: "feature",
+    title: "A format's page shows its ideas waiting in the Queue",
+    body: "Beside \u201c\u2190 Formats\u201d at the top of a format's page you now see where its ideas wait and how many: \u201cIts Queue tab \u00b7 12 waiting\u201d for clip formats, \u201cTriggered \u00b7 4 waiting\u201d or \u201cNewsletters \u00b7 2 waiting\u201d for the rest. Click one to land on that tab, already filtered to this format.",
+    href: "/[brand]/formats",
+    screen: "/[brand]/formats/[id]",
+    audience: {
+      usersOf: ["/[brand]/formats", "/[brand]/formats/[id]", "/[brand]/queue/*"],
+    },
+  },
+  {
     id: "2026-12-09-chart-names-posts",
     shippedAt: "2026-12-09T14:49:11Z",
     kind: "feature",

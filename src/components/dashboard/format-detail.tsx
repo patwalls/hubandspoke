@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { BackLink } from "./back-link";
-import { formatQueueTabHref } from "@/lib/queue-tabs";
-import { trackUsage } from "@/lib/usage/track";
+import { FormatQueueLinks } from "./format-queue-links";
+import type { FormatQueueLink } from "@/lib/formats/format-queue";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { statusClassWithPalette } from "@/lib/badge-colors";
@@ -183,6 +183,7 @@ interface DetailResponse {
   items: ContentItem[];
   metrics: DetailMetrics;
   siblings?: FormatSiblingView[];
+  queue?: FormatQueueLink[];
 }
 
 interface FormatDetailProps {
@@ -1252,22 +1253,15 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
         >
           ← Formats
         </BackLink>
-        {/* A clip format's own Queue tab, one click away — people tuning a
-            format hop to its ideas and back (format-opens-its-queue M1). */}
-        {(() => {
-          const queueHref = formatQueueTabHref(brand, { name: data.format.name, isClippableFormat });
-          return queueHref ? (
-            <Link
-              href={queueHref}
-              onClick={() => trackUsage("formats:open-queue-tab", brand)}
-              className="text-sm text-muted-foreground hover:text-foreground hover:underline"
-              title="This format's clip ideas, in its own Queue tab"
-              data-testid="format-queue-tab-link"
-            >
-              Its Queue tab →
-            </Link>
-          ) : null;
-        })()}
+        {/* Where this format's ideas wait in the Queue, with how many —
+            people tuning a format hop to its ideas and back
+            (format-opens-its-queue M1–M3). */}
+        <FormatQueueLinks
+          brand={brand}
+          name={data.format.name}
+          isClippableFormat={isClippableFormat}
+          links={data.queue}
+        />
         </div>
         <div className="flex items-center gap-3">
           {saveState.kind === "saving" && (
