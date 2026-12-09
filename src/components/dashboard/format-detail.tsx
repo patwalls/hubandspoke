@@ -1755,6 +1755,10 @@ export function FormatDetail({ brand, formatId, statusPalette }: FormatDetailPro
                 brand={brand}
                 kindLabel={kindLabelForFormat(skillFamily, selections.map((s) => s.postType))}
                 formatName={name}
+                channel={{
+                  postTypes: Array.from(new Set(selections.map((s) => s.postType).filter((x): x is NonNullable<typeof x> => !!x))),
+                  accountIds: Array.from(new Set(selections.map((s) => s.accountId).filter((x): x is NonNullable<typeof x> => !!x))),
+                }}
                 onLook={
                   isClippableFormat
                     ? async (l) => {

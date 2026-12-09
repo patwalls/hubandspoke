@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 import type { FormatFamily } from "@/lib/format-kinds";
 import { SET_ELSEWHERE, SKILL_EXAMPLE, SKILL_QUESTIONS } from "@/lib/format-skill-guide";
 import { describeLookSuggestion, type LookSuggestion } from "@/lib/clip-editor/look-from-example";
+import { PAST_POSTS_MIN, type PastPost } from "@/lib/formats/past-posts";
+import { trackUsage } from "@/lib/usage/track";
 
 const MAX_IMAGES = 6;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -55,6 +57,7 @@ export function SkillGuideEditor({
   rows = 10,
   textareaClassName,
   testId,
+  channel,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -76,12 +79,21 @@ export function SkillGuideEditor({
   rows?: number;
   textareaClassName?: string;
   testId?: string;
+  /** The format's channel — offers "From past posts" (the brand's own best
+   *  posts there) when given (format-opens-its-queue M4). */
+  channel?: { postTypes: string[]; accountIds: string[] };
 }) {
   const questions = SKILL_QUESTIONS[family];
   const [builderOpen, setBuilderOpen] = useState(false);
   // Two ways in: answer the questions, or show examples and let the AI work
   // the whole Skill out from them.
-  const [mode, setMode] = useState<"questions" | "examples">("questions");
+  const [mode, setMode] = useState<"questions" | "examples" | "posts">("questions");
+  // "From past posts": offered when we know the format's channel.
+  const postTypesKey = (channel?.postTypes ?? []).filter(Boolean).join(",");
+  const accountIdsKey = (channel?.accountIds ?? []).filter(Boolean).join(",");
+  const postsOffered = !!postTypesKey && brand !== "all";
+  const [pastPosts, setPastPosts] = useState<{ key: string; posts: PastPost[] | null; error?: string } | null>(null);
+  const postsKey = `${brand}|${postTypesKey}|${accountIdsKey}|${formatName ?? ""}`;
   const [note, setNote] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -98,8 +110,38 @@ export function SkillGuideEditor({
   }, [images]);
   useEffect(() => () => imagesRef.current.forEach((i) => URL.revokeObjectURL(i.previewUrl)), []);
 
+  // Load the posts the first time the tab opens (and again if the channel changes).
+  // The requested key lives in a ref, not in the deps: setting state the
+  // effect depends on would re-run it and cancel its own fetch.
+  const postsRequested = useRef<string | null>(null);
+  useEffect(() => {
+    if (mode !== "posts" || !postsOffered || postsRequested.current === postsKey) return;
+    postsRequested.current = postsKey;
+    let cancelled = false;
+    setPastPosts({ key: postsKey, posts: null });
+    const qs = new URLSearchParams({ brand, postTypes: postTypesKey, accountIds: accountIdsKey, format: formatName ?? "" });
+    fetch(`/api/formats/past-posts?${qs.toString()}`)
+      .then(async (r) => {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j?.error ?? `HTTP ${r.status}`);
+        return j as { posts: PastPost[] };
+      })
+      .then((j) => !cancelled && setPastPosts({ key: postsKey, posts: j.posts ?? [] }))
+      .catch((e: Error) => !cancelled && setPastPosts({ key: postsKey, posts: [], error: e.message }));
+    return () => {
+      cancelled = true;
+      // Unmounted or the channel changed mid-flight: let the next run refetch.
+      if (postsRequested.current === postsKey) postsRequested.current = null;
+    };
+  }, [mode, postsOffered, postsKey, brand, postTypesKey, accountIdsKey, formatName]);
+  const postsReady = (pastPosts?.key === postsKey ? pastPosts.posts : null) ?? null;
+
   const hasInput =
-    mode === "examples" ? images.length > 0 : questions.some((q) => answers[q.id]?.trim());
+    mode === "examples"
+      ? images.length > 0
+      : mode === "posts"
+        ? (postsReady?.length ?? 0) >= PAST_POSTS_MIN
+        : questions.some((q) => answers[q.id]?.trim());
 
   async function addImages(files: FileList | File[]) {
     const next: StagedImage[] = [];
@@ -140,15 +182,17 @@ export function SkillGuideEditor({
           formatName: formatName ?? null,
           existing: value || null,
           answers:
-            mode === "examples"
-              ? [{ question: "Anything to add about these examples?", answer: note }]
+            mode === "examples" || mode === "posts"
+              ? [{ question: mode === "posts" ? "Anything to add about these posts?" : "Anything to add about these examples?", answer: note }]
               : questions.map((q) => ({ question: q.question, answer: answers[q.id] ?? "" })),
           images: mode === "examples" ? images.map((i) => ({ mediaType: i.mediaType, dataB64: i.dataB64 })) : [],
           fromExamples: mode === "examples",
+          fromPosts: mode === "posts" ? { postTypes: postTypesKey.split(","), accountIds: accountIdsKey ? accountIdsKey.split(",") : [] } : null,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.skill) throw new Error(json?.error ?? `HTTP ${res.status}`);
+      if (mode === "posts") trackUsage("formats:skill:from-posts", brand);
       setPrevious(value);
       onChange(json.skill);
       onCommit?.(json.skill);
@@ -209,7 +253,9 @@ export function SkillGuideEditor({
               <p className="text-[11px] text-muted-foreground">
                 {mode === "questions"
                   ? "Answer whatever you know, in your own words. Skip the rest."
-                  : "Show the AI a few example posts and it works out the whole Skill from them."}
+                  : mode === "posts"
+                    ? "The AI reads this brand's most-viewed posts on this channel and writes the Skill in their voice."
+                    : "Show the AI a few example posts and it works out the whole Skill from them."}
               </p>
             </div>
             <button
@@ -221,10 +267,15 @@ export function SkillGuideEditor({
               Write it myself instead
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-background/80 p-1" role="group" aria-label="How to build it">
+          <div
+            className={cn("grid gap-1 rounded-lg bg-background/80 p-1", postsOffered ? "grid-cols-3" : "grid-cols-2")}
+            role="group"
+            aria-label="How to build it"
+          >
             {([
               ["questions", "Answer questions"],
               ["examples", "Upload examples"],
+              ...(postsOffered ? ([["posts", "From past posts"]] as const) : []),
             ] as const).map(([k, label]) => (
               <button
                 key={k}
@@ -335,6 +386,52 @@ export function SkillGuideEditor({
               </label>
             </div>
           )}
+          {mode === "posts" && (
+            <div className="flex flex-col gap-2" data-testid={testId ? `${testId}-past-posts` : undefined}>
+              {postsReady === null ? (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" /> Finding this brand&apos;s best posts here…
+                </p>
+              ) : pastPosts?.error ? (
+                <p className="text-xs text-destructive">{pastPosts.error}</p>
+              ) : postsReady.length < PAST_POSTS_MIN ? (
+                <p className="rounded-md bg-background/70 px-2.5 py-2 text-xs text-muted-foreground">
+                  This brand has {postsReady.length === 0 ? "no" : `only ${postsReady.length}`} published post
+                  {postsReady.length === 1 ? "" : "s"} on this channel yet — answer the questions or upload examples instead.
+                </p>
+              ) : (
+                <>
+                  <p className="text-xs font-medium text-foreground">
+                    The AI will read these {postsReady.length} posts
+                    {postsReady.some((p) => p.own) ? ", this format's own first, then the most viewed" : ", most viewed first"}:
+                  </p>
+                  <ol className="max-h-56 space-y-1 overflow-y-auto rounded-md border bg-background p-2">
+                    {postsReady.map((p) => (
+                      <li key={p.id} className="flex items-baseline gap-2 text-[11px] leading-snug">
+                        <span className="w-14 shrink-0 text-right tabular-nums text-muted-foreground">
+                          {p.views.toLocaleString("en-US", { notation: "compact" })}
+                        </span>
+                        <span className="line-clamp-1 flex-1 text-foreground">{(p.caption ?? p.title ?? "").split("\n")[0]}</span>
+                        {p.own && <span className="shrink-0 rounded bg-primary/10 px-1 text-[10px] text-primary">this format</span>}
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-foreground">
+                  Anything to add? <span className="font-normal text-muted-foreground">(optional)</span>
+                </span>
+                <Textarea
+                  rows={2}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="e.g. Keep their voice, but never use more than two hashtags."
+                  className="min-h-0 bg-background text-sm"
+                />
+              </label>
+            </div>
+          )}
           {SET_ELSEWHERE[family] && (
             <p className="rounded-md bg-background/70 px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
               {SET_ELSEWHERE[family]}
@@ -354,8 +451,8 @@ export function SkillGuideEditor({
             >
               {building ? <Loader2 className="animate-spin" /> : <Sparkles />}
               {building
-                ? mode === "examples" ? "Reading your examples…" : "Writing…"
-                : mode === "examples"
+                ? mode === "examples" ? "Reading your examples…" : mode === "posts" ? "Reading the posts…" : "Writing…"
+                : mode === "examples" || mode === "posts"
                   ? "Write my Skill from these"
                   : value.trim() ? "Rewrite my Skill" : "Write my Skill"}
             </Button>

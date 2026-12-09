@@ -12,6 +12,7 @@ import { meteredAnthropic } from "@/lib/llm/metered";
 import type { FormatFamily } from "@/lib/format-kinds";
 import { FONT_IDS } from "@/lib/clip-editor/doc";
 import { lookSuggestionSchema, type LookSuggestion } from "@/lib/clip-editor/look-from-example";
+import { pastPostsBrief, type PastPost } from "@/lib/formats/past-posts";
 
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 1500;
@@ -33,6 +34,10 @@ export interface BuildFormatSkillArgs {
   /** "Upload examples": the screenshots ARE the brief — work out the
    *  whole Skill from them. */
   fromExamples?: boolean;
+  /** "From past posts" (format-opens-its-queue M4): the brand's own best
+   *  posts on this format's channel (lib/formats/past-posts.ts) ARE the
+   *  brief. */
+  pastPosts?: PastPost[];
   client?: Anthropic;
 }
 
@@ -158,6 +163,19 @@ export function buildSkillUserText(args: Omit<BuildFormatSkillArgs, "client" | "
     lines.push("The team's answers:");
     for (const a of answered) lines.push(`Q: ${a.question}`, `A: ${a.answer.trim()}`, "");
   }
+  if (args.pastPosts?.length) {
+    lines.push(
+      `This brand's own most-viewed past posts on this channel (${args.pastPosts.length}, most viewed first):`,
+      "",
+      pastPostsBrief(args.pastPosts),
+      "",
+      "These posts ARE the brief. Write the Skill from what the best ones have in common: the subjects and moments they're built on, how the caption is written (voice, length, structure, emoji and hashtag use, how it ends), and the patterns to always or never follow. Quote no post word for word." +
+        (args.existing?.trim()
+          ? " The existing Skill may have been copied from another brand: keep its rules about how the format is made, but make the voice, caption style and subjects match these posts."
+          : ""),
+      "",
+    );
+  }
   if (args.imageCount > 0) {
     lines.push(`${args.imageCount} screenshot${args.imageCount === 1 ? "" : "s"} of example posts attached below.`);
     if (args.fromExamples) {
@@ -183,7 +201,7 @@ export function plainSkillText(text: string): string {
 export async function buildFormatSkill(args: BuildFormatSkillArgs): Promise<BuildFormatSkillResult> {
   const images = args.images ?? [];
   const hasAnswers = args.answers.some((a) => a.answer.trim());
-  if (!hasAnswers && images.length === 0 && !args.existing?.trim()) {
+  if (!hasAnswers && images.length === 0 && !args.existing?.trim() && !args.pastPosts?.length) {
     return { ok: false, failure: { reason: "nothing-to-go-on" } };
   }
   const client = args.client ?? meteredAnthropic("build-format-skill");
