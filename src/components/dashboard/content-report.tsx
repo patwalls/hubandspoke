@@ -564,6 +564,7 @@ export function ContentReport({ brand }: { brand: string }) {
             groupBy={data.showingFormats ? undefined : groupBy}
             compare={compare}
             compareStatus={compareStatus}
+            topPosts={data.topPostByPeriod}
           />
         </div>
       ) : !loading && !fetchError ? (

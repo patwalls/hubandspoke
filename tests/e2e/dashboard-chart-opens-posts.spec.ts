@@ -23,7 +23,8 @@ test("clicking a period on the dashboard chart opens that period's posts", async
                 (now() - make_interval(days => ${days}))::date)`;
     }
 
-    await page.goto("/starter-story?viewType=weekly");
+    // Only our account on the chart, so whichever week is clicked holds our posts.
+    await page.goto(`/starter-story?viewType=weekly&accountId=${account.id}`);
     const popup = page.getByRole("dialog", { name: "What's new" });
     await popup.getByRole("button", { name: "Got it" }).click({ timeout: 15_000 }).catch(() => {});
     await expect(popup).toBeHidden();
@@ -36,12 +37,18 @@ test("clicking a period on the dashboard chart opens that period's posts", async
     const bar = card.locator(".recharts-bar-rectangle path").last();
     await expect(bar).toBeVisible();
 
-    // Hovering says the click goes somewhere.
-    await bar.hover();
+    // Above the stack (not on a segment, which opens just that series:
+    // dashboard-chart-names-posts.spec.ts), a click is the whole period.
+    await bar.scrollIntoViewIfNeeded();
+    const box = (await bar.boundingBox())!;
+    const plot = (await card.locator(".recharts-cartesian-grid").boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = plot.y + 4;
+    await page.mouse.move(x, y);
     await expect(page.getByText("Click to see these posts")).toBeVisible();
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
 
-    await bar.click();
+    await page.mouse.click(x, y);
     await expect(page).toHaveURL(/\/starter-story\/content\?.*startDate=\d{4}-\d{2}-\d{2}.*endDate=/, {
       timeout: 15_000,
     });

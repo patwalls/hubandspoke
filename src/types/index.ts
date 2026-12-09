@@ -1,3 +1,4 @@
+import type { PeriodTopPost } from "@/lib/period-top-post";
 import type { ChannelSummaryRow } from "@/lib/export-csv";
 import type { ViewPrediction } from "@/lib/services/view-predictor";
 
@@ -371,6 +372,9 @@ export interface ContentReportData {
     viewsPerPost: MetricData;
   };
   items: ReportItem[];
+  /** Each period's most-viewed post, keyed by period label (lib/period-top-post.ts).
+   *  The chart tooltip names it; a period with no viewed post has no entry. */
+  topPostByPeriod?: Record<string, PeriodTopPost>;
   weekProgress: { day: number; percent: number } | null;
   weekStartDay: number;
   platforms: string[];

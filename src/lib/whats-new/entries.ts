@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-chart-names-posts",
+    shippedAt: "2026-12-09T14:49:11Z",
+    kind: "feature",
+    title: "The dashboard chart names each week's top post",
+    body: "Point at a week on the dashboard chart (Lines or Stacked) and it now names that week's most-viewed post. On Stacked, click one colour in a bar to see just those posts, say only YouTube's that week; on Per platform, click a week on any tile.",
+    href: "/[brand]",
+    screen: "dashboard:chart:open:stacked-series",
+    audience: {
+      usersOf: ["/[brand]"],
+    },
+  },
+  {
     id: "2026-12-09-chart-opens-posts",
     shippedAt: "2026-12-09T12:08:46Z",
     kind: "feature",

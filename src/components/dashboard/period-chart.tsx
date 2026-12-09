@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
@@ -17,6 +17,7 @@ import {
   YAxis,
 } from "recharts";
 import type { Period } from "@/types";
+import type { PeriodTopPost } from "@/lib/period-top-post";
 import { axisTicks, periodAxisLabel } from "@/lib/period-chart";
 import { compareDelta, formatDateRange, formatDeltaPct, type Delta } from "@/lib/report-compare";
 import { cn } from "@/lib/utils";
@@ -94,6 +95,12 @@ interface PeriodChartProps {
    *  link as the table's Total cell for that period). null = not clickable
    *  (nothing posted, or no brand to link into). Lines + Stacked only. */
   periodHref?: (i: number) => string | null;
+  /** Where clicking one series at a period goes: that series' posts in it
+   *  (the table cell's link). null = fall back to `periodHref`. Stacked
+   *  segments and Per-<group> tiles; `__total` is never asked. */
+  seriesHref?: (key: string, i: number) => string | null;
+  /** The period's most-viewed post, which the tooltip names. */
+  topPost?: (i: number) => PeriodTopPost | null;
 }
 
 export function formatPeriodRange(p: Period): string {
@@ -350,9 +357,16 @@ function SeriesChart({
   compare,
   formatValue,
   periodHref,
+  seriesHref,
+  topPost,
 }: PeriodChartProps) {
   const router = useRouter();
   const lines = view === "lines";
+  // Stacked: the segment under the pointer. Its click opens just its posts.
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
+  // Set by a segment's click so the chart-wide click that follows it (the
+  // same event, bubbling) doesn't also open the whole period.
+  const segmentOpened = useRef(false);
   // Off by default: the total dwarfs every series and flattens them.
   const [showTotal, setShowTotal] = useState(false);
   const totalLine = lines && showTotal ? totalSeries : undefined;
@@ -430,6 +444,10 @@ function SeriesChart({
         if (!active || i === undefined) return null;
         const comparePeriod = compare?.periods[i];
         const shown = [...(totalLine ? [totalLine] : []), ...visible];
+        const segment =
+          !lines && hoverKey && seriesHref?.(hoverKey, i)
+            ? series.find((s) => s.key === hoverKey)
+            : undefined;
         return (
           <ChartTooltip
             period={periods[i]}
@@ -444,6 +462,9 @@ function SeriesChart({
             }))}
             total={periodTotals?.[i]}
             opensPosts={Boolean(periodHref?.(i))}
+            opensSeries={segment?.label}
+            activeKey={segment?.key}
+            top={topPost?.(i) ?? null}
             totalBefore={
               comparePeriod && periodTotals ? (totalSeries?.compare?.values[i] ?? 0) : undefined
             }
@@ -544,6 +565,10 @@ function SeriesChart({
   // A click anywhere over a period opens the posts behind it.
   const openPeriod = periodHref
     ? (state: unknown) => {
+        if (segmentOpened.current) {
+          segmentOpened.current = false;
+          return;
+        }
         const i = periodIndexFromChartClick(state, periods.length);
         const href = i === null ? null : periodHref(i);
         if (!href) return;
@@ -552,6 +577,14 @@ function SeriesChart({
       }
     : undefined;
   const clickable = periodHref ? "cursor-pointer" : undefined;
+  // A click on one segment opens only that series' posts for the period.
+  const openSegment = (key: string, i: number) => {
+    const href = seriesHref?.(key, i);
+    if (!href) return;
+    segmentOpened.current = true;
+    trackUsage("dashboard:chart:open:stacked-series");
+    router.push(href);
+  };
 
   return (
     <div className="px-3 sm:px-5 pt-4 pb-3">
@@ -609,6 +642,9 @@ function SeriesChart({
                     strokeWidth={2}
                     radius={isTop ? [4, 4, 0, 0] : 0}
                     isAnimationActive={false}
+                    onClick={(_: unknown, i: number) => openSegment(s.key, i)}
+                    onMouseEnter={() => setHoverKey(s.key)}
+                    onMouseLeave={() => setHoverKey(null)}
                   >
                     {rows.map((_, i) => (
                       <Cell key={i} fillOpacity={i === partialIndex ? 0.4 : 1} />
@@ -762,6 +798,9 @@ function ChartTooltip({
   totalBefore,
   formatValue,
   opensPosts = false,
+  opensSeries,
+  activeKey,
+  top,
 }: {
   period: Period;
   partial: boolean;
@@ -773,6 +812,12 @@ function ChartTooltip({
   formatValue: (v: number) => string;
   /** Clicking the period opens its posts: say so, quietly, at the foot. */
   opensPosts?: boolean;
+  /** The pointer is on one series' segment, and a click opens just its posts. */
+  opensSeries?: string;
+  /** The entry the pointer is on: drawn stronger. */
+  activeKey?: string;
+  /** The period's most-viewed post. */
+  top?: PeriodTopPost | null;
 }) {
   const sorted = [...entries].sort((a, b) => b.value - a.value);
   const cols = comparePeriod ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]";
@@ -810,7 +855,14 @@ function ChartTooltip({
           <div key={e.key} className="contents">
             <span className="flex min-w-0 items-center gap-2">
               <span className="size-2 rounded-[2px] shrink-0" style={{ background: e.color }} />
-              <span className="truncate text-muted-foreground">{e.label}</span>
+              <span
+                className={cn(
+                  "truncate",
+                  e.key === activeKey ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {e.label}
+              </span>
             </span>
             <span className="text-right tabular-nums font-medium text-foreground">
               {formatValue(e.value)}
@@ -838,8 +890,27 @@ function ChartTooltip({
           <DeltaBadge variant="text" delta={compareDelta(total, totalBefore)} />
         </div>
       )}
-      {opensPosts && (
-        <div className="mt-1.5 text-[10px] text-muted-foreground">Click to see these posts</div>
+      {top && (
+        // w-0 min-w-full: as wide as the numbers above make the tooltip, never
+        // wider, so a long caption wraps instead of pushing it off a phone.
+        <div className="mt-1.5 w-0 min-w-full border-t border-border pt-1.5" data-testid="chart-top-post">
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Most viewed</div>
+          <div className="line-clamp-2 text-foreground">{top.title}</div>
+          <div className="text-[11px] tabular-nums text-muted-foreground">
+            {top.handle && `@${top.handle} · `}
+            {top.viewsEstimated ? "~" : ""}
+            {top.views.toLocaleString()} views{top.viewsEstimated && ", estimated from likes"}
+          </div>
+        </div>
+      )}
+      {opensSeries ? (
+        <div className="mt-1.5 text-[10px] text-muted-foreground">
+          Click to see the {opensSeries} posts
+        </div>
+      ) : (
+        opensPosts && (
+          <div className="mt-1.5 text-[10px] text-muted-foreground">Click to see these posts</div>
+        )
       )}
     </div>
   );
@@ -857,6 +928,8 @@ function SmallMultiples({
   totalSeries,
   compare,
   formatValue,
+  periodHref,
+  seriesHref,
 }: PeriodChartProps) {
   // The combined tile leads, then biggest first.
   const tiles = useMemo(
@@ -878,6 +951,14 @@ function SmallMultiples({
           partialIndex={partialIndex}
           compare={compare ?? null}
           formatValue={formatValue}
+          href={
+            periodHref || seriesHref
+              ? (i) =>
+                  s.key === totalSeries?.key
+                    ? (periodHref?.(i) ?? null)
+                    : (seriesHref?.(s.key, i) ?? null)
+              : undefined
+          }
         />
       ))}
     </div>
@@ -891,6 +972,7 @@ function MultipleTile({
   partialIndex,
   compare,
   formatValue,
+  href,
 }: {
   series: ChartSeries;
   periods: Period[];
@@ -898,7 +980,17 @@ function MultipleTile({
   partialIndex: number | null;
   compare: ChartCompare | null;
   formatValue: (v: number) => string;
+  /** Where clicking a period on this tile goes: this series' posts in it. */
+  href?: (i: number) => string | null;
 }) {
+  const router = useRouter();
+  const open = (state: unknown) => {
+    const i = periodIndexFromChartClick(state, periods.length);
+    const to = i === null ? null : (href?.(i) ?? null);
+    if (!to) return;
+    trackUsage("dashboard:chart:open:multiples");
+    router.push(to);
+  };
   const num = (v: number) => (v === 0 ? "0" : formatValue(v));
   const big = (v: number) => headline(v, formatValue);
   const delta = compare ? seriesDelta(series) : null;
@@ -949,7 +1041,12 @@ function MultipleTile({
       </div>
       <div className="h-28 -ml-1 mt-1.5">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
+          <LineChart
+            data={rows}
+            margin={{ top: 6, right: 6, bottom: 0, left: 0 }}
+            onClick={href ? open : undefined}
+            className={href ? "cursor-pointer" : undefined}
+          >
             <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
             <YAxis
               domain={[0, peak || 1]}
@@ -1027,6 +1124,11 @@ function MultipleTile({
                     {before && (
                       <div className="mt-0.5 flex justify-end">
                         <DeltaBadge variant="text" delta={compareDelta(now, then)} />
+                      </div>
+                    )}
+                    {href?.(i) && (
+                      <div className="mt-0.5 text-[10px] text-muted-foreground">
+                        Click to see these posts
                       </div>
                     )}
                   </div>
