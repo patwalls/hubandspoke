@@ -12,22 +12,9 @@ export interface ClippableFormatRow {
   clipAspectRatio: string | null;
 }
 
-/**
- * Convert a format name to a URL-safe slug. Lowercase, alphanumerics
- * only, single hyphens as separators. Used to build per-format Queue
- * tab routes ("/queue/repackage-section-w-hook", "/queue/x-quotables")
- * and to look the format back up by slug at request time.
- *
- * Pure function so tests can assert collision behavior. If two formats
- * on the same brand slugify to the same string the route's lookup
- * returns the first by created_at — operators should rename one.
- */
-export function formatNameToSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
+// The slug rule lives in lib/queue-tabs.ts (client-safe); re-exported here.
+import { formatNameToSlug } from "@/lib/queue-tabs";
+export { formatNameToSlug };
 
 /**
  * Load every clippable format for a brand, ordered by created_at so the

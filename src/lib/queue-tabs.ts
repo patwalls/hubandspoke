@@ -68,6 +68,37 @@ export function queueTabHref(brand: string, slug: string): string {
 }
 
 /**
+ * Convert a format name to a URL-safe slug. Lowercase, alphanumerics
+ * only, single hyphens as separators. Used to build per-format Queue
+ * tab routes ("/queue/repackage-section-w-hook", "/queue/x-quotables")
+ * and to look the format back up by slug at request time
+ * (re-exported from lib/db/formats.ts; lives here so client components
+ * can link to a format's tab).
+ *
+ * If two formats on the same brand slugify to the same string the
+ * route's lookup returns the first by created_at — operators should
+ * rename one.
+ */
+export function formatNameToSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** A clippable format's own Queue tab (format page → "Its Queue tab").
+ *  Null when the format has no tab: not clippable, or a name that
+ *  slugifies to nothing. */
+export function formatQueueTabHref(
+  brand: string,
+  format: { name: string | null | undefined; isClippableFormat: boolean },
+): string | null {
+  if (!format.isClippableFormat || !format.name) return null;
+  const slug = formatNameToSlug(format.name);
+  return slug ? queueTabHref(brand, slug) : null;
+}
+
+/**
  * The Queue tabs that ⌘K search offers for a typed query
  * (queue-tabs-from-anywhere M2): "cross" → Cross-post, "queue" → every tab,
  * "queue rep" → Repost and Repackage…. A tab matches when every word of the
