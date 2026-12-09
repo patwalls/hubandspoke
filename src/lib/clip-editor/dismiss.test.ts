@@ -6,6 +6,13 @@ describe("editorIgnoresClose", () => {
     expect(editorIgnoresClose("outside-press")).toBe(true);
     expect(editorIgnoresClose("focus-out")).toBe(true);
   });
+  it("lets a press outside close an editor nothing was changed in (a peek)", () => {
+    expect(editorIgnoresClose("outside-press", { untouched: true })).toBe(false);
+    expect(editorIgnoresClose("outside-press", { untouched: false })).toBe(true);
+  });
+  it("never closes on focus leaving, even untouched", () => {
+    expect(editorIgnoresClose("focus-out", { untouched: true })).toBe(true);
+  });
   it("still closes on the close button, Esc (decided separately) and code", () => {
     expect(editorIgnoresClose("close-press")).toBe(false);
     expect(editorIgnoresClose("escape-key")).toBe(false);

@@ -136,16 +136,21 @@ export function ClipEditorDialog({
   // the workspace answers "did Esc have something to let go of?" here.
   // See src/lib/clip-editor/dismiss.ts.
   const escapeRef = useRef<(() => boolean) | null>(null);
+  // "Has anything changed since this idea opened?" — answered by the
+  // workspace; null while the editor is still loading (nothing to lose then).
+  const untouchedRef = useRef<(() => boolean) | null>(null);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next, details) => {
-        if (!next && editorIgnoresClose(details.reason)) {
+        const untouched = untouchedRef.current ? untouchedRef.current() : true;
+        if (!next && editorIgnoresClose(details.reason, { untouched })) {
           details.cancel();
           trackUsage("clip-editor:kept-open:outside", brand);
           return;
         }
+        if (!next && details.reason === "outside-press") trackUsage("clip-editor:closed-outside", brand);
         if (!next && details.reason === "escape-key" && escapeRef.current?.()) {
           details.cancel();
           return;
@@ -163,6 +168,7 @@ export function ClipEditorDialog({
             onClose={() => onOpenChange(false)}
             nav={nav}
             escapeRef={escapeRef}
+            untouchedRef={untouchedRef}
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -183,6 +189,7 @@ function EditorRoot(props: {
   onClose: () => void;
   nav?: IdeaNav;
   escapeRef?: React.MutableRefObject<(() => boolean) | null>;
+  untouchedRef?: React.MutableRefObject<(() => boolean) | null>;
 }) {
   const [{ store, recovered }] = useState(() => {
     const { clipIdea, edit } = props.session;
@@ -223,6 +230,7 @@ function EditorWorkspace({
   onClose,
   nav,
   escapeRef,
+  untouchedRef,
 }: {
   session: ClipEditorSession;
   brand: string;
@@ -230,6 +238,7 @@ function EditorWorkspace({
   onClose: () => void;
   nav?: IdeaNav;
   escapeRef?: React.MutableRefObject<(() => boolean) | null>;
+  untouchedRef?: React.MutableRefObject<(() => boolean) | null>;
 }) {
   const router = useRouter();
   const storeApi = useEditorStoreApi();
@@ -253,6 +262,21 @@ function EditorWorkspace({
       escapeRef.current = null;
     };
   }, [escapeRef, storeApi, brand]);
+
+  // A press outside closes the editor only while nothing has changed since
+  // this idea opened (src/lib/clip-editor/dismiss.ts). A doc recovered from
+  // this browser's backup differs from the saved one, so it counts as touched.
+  const openedDoc = useRef(storeApi.getState().doc);
+  useEffect(() => {
+    if (!untouchedRef) return;
+    untouchedRef.current = () => {
+      const { doc: current, savedDoc } = storeApi.getState();
+      return current === openedDoc.current && current === savedDoc;
+    };
+    return () => {
+      untouchedRef.current = null;
+    };
+  }, [untouchedRef, storeApi]);
   // View-only (no edit access to this brand): the editor opens like a
   // conflicted copy — everything plays and reads, nothing edits or saves.
   const viewOnly = !useCanEditBrand(brand);
