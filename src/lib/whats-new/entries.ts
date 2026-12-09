@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-skill-from-past-posts",
+    shippedAt: "2026-12-09T21:38:45Z",
+    kind: "feature",
+    title: "Write a format's Skill from the brand's own past posts",
+    body: "Setting up a new brand? On a format's Skill, click Build with AI \u2192 From past posts. It shows the brand's most-viewed posts on that channel, then writes the Skill in that brand's voice. If the Skill came from another brand, it keeps those rules and changes the voice to match.",
+    href: "/[brand]/formats",
+    screen: "formats:skill:from-posts",
+    audience: {
+      usersOf: ["/[brand]/formats", "/[brand]/formats/[id]"],
+    },
+  },
+  {
     id: "2026-12-09-format-queue-waiting",
     shippedAt: "2026-12-09T21:26:35Z",
     kind: "feature",

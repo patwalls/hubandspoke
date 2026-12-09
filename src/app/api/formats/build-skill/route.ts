@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireBrandEdit } from "@/lib/auth-guards";
 import { buildFormatSkill, type SkillAnswer } from "@/lib/services/build-format-skill";
 import type { FormatFamily } from "@/lib/format-kinds";
+import { loadPastPosts } from "@/lib/formats/load-past-posts";
+import { PAST_POSTS_MIN } from "@/lib/formats/past-posts";
 
 // "Build with AI" on the format Skill box (Add format dialog + format
 // detail page). One Haiku call per click; returns text, saves nothing.
@@ -22,6 +24,8 @@ interface Body {
   existing?: string | null;
   images?: { mediaType: string; dataB64: string }[];
   fromExamples?: boolean;
+  /** "From past posts": the format's channel; the posts are read here. */
+  fromPosts?: { postTypes?: string[]; accountIds?: string[] } | null;
 }
 
 export async function POST(request: NextRequest) {
@@ -56,6 +60,24 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  let pastPosts: Awaited<ReturnType<typeof loadPastPosts>> | undefined;
+  if (body.fromPosts) {
+    const strs = (v: unknown) =>
+      (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && !!x).slice(0, 10);
+    pastPosts = await loadPastPosts({
+      brand,
+      postTypes: strs(body.fromPosts.postTypes),
+      accountIds: strs(body.fromPosts.accountIds),
+      formatName: body.formatName ?? null,
+    });
+    if (pastPosts.length < PAST_POSTS_MIN) {
+      return NextResponse.json(
+        { error: `This brand has fewer than ${PAST_POSTS_MIN} published posts on this channel yet.` },
+        { status: 400 },
+      );
+    }
+  }
+
   const result = await buildFormatSkill({
     family: body.family as FormatFamily,
     kindLabel: (body.kindLabel ?? "").slice(0, 100) || "format",
@@ -64,6 +86,7 @@ export async function POST(request: NextRequest) {
     existing: (body.existing ?? "").slice(0, MAX_EXISTING) || null,
     images,
     fromExamples: body.fromExamples === true,
+    pastPosts,
   });
   if (!result.ok) {
     if (result.failure.reason === "nothing-to-go-on") {

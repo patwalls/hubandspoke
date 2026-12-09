@@ -96,3 +96,30 @@ describe("buildFormatSkill", () => {
     expect(r).toEqual({ ok: false, failure: { reason: "llm-empty" } });
   });
 });
+
+describe("buildSkillUserText — from past posts", () => {
+  const pastPosts = [
+    { id: "1", title: null, caption: "3 AI tools that save me hours 👇", views: 40_000, postType: "instagram_reel", own: false, publishedDate: null },
+  ];
+
+  it("gives the AI the brand's posts as the brief", () => {
+    const text = buildSkillUserText({ family: "clip", kindLabel: "Instagram Reel", answers: [], imageCount: 0, pastPosts });
+    expect(text).toContain("most-viewed past posts");
+    expect(text).toContain("3 AI tools that save me hours");
+    expect(text).toContain("These posts ARE the brief");
+    expect(text).not.toContain("copied from another brand");
+  });
+
+  it("keeps a copied Skill's format rules but asks for this brand's voice", () => {
+    const text = buildSkillUserText({ family: "clip", kindLabel: "Instagram Reel", answers: [], imageCount: 0, pastPosts, existing: "Pick a moment with a clear lesson." });
+    expect(text).toContain("Pick a moment with a clear lesson.");
+    expect(text).toContain("copied from another brand");
+  });
+
+  it("works from posts alone, without calling it nothing-to-go-on", async () => {
+    const { client, create } = fakeClient({ skill: "Captions open with a number.", suggested_name: "" });
+    const r = await buildFormatSkill({ family: "clip", kindLabel: "Instagram Reel", answers: [], pastPosts, client });
+    expect(r.ok).toBe(true);
+    expect(create).toHaveBeenCalledOnce();
+  });
+});

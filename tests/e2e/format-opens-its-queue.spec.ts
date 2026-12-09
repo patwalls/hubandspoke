@@ -50,6 +50,7 @@ test("a clip format's page opens its Queue tab", async ({ page }) => {
 // there, filtered to it, with the count the Queue shows; one with no waiting
 // ideas shows no link.
 test("a non-clip format's page links Triggered with its waiting count", async ({ page }) => {
+  test.setTimeout(150_000);
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const stamp = Date.now();
   const name = `E2E Triggered Hop ${stamp}`;
@@ -71,7 +72,14 @@ test("a non-clip format's page links Triggered with its waiting count", async ({
 
     await link.click();
     await expect(page).toHaveURL(/\/starter-story\/queue\/triggered\?format=/);
-    await expect(page.getByText(`E2E triggered idea one ${stamp}`)).toBeVisible({ timeout: 20000 });
+    // Rows inserted by SQL skip the app's cache clear, and the queue report
+    // is cached 60 s: give it one reload past the cache.
+    const one = page.getByText(`E2E triggered idea one ${stamp}`);
+    if (!(await one.isVisible({ timeout: 8000 }).catch(() => false))) {
+      await page.waitForTimeout(61_000);
+      await page.reload();
+    }
+    await expect(one).toBeVisible({ timeout: 20000 });
     await expect(page.getByText(`E2E triggered idea two ${stamp}`)).toBeVisible();
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT.replace(/\.png$/, "-triggered-queue.png") });
   } finally {

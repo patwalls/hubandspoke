@@ -747,6 +747,7 @@ export function AddFormatDialog({
                   brand={brand}
                   kindLabel={kind.label}
                   formatName={name}
+                  channel={{ postTypes: [kind.postType], accountIds: selectedAccountIds }}
                   onSuggestName={(n) => setName((cur) => cur.trim() ? cur : n)}
                   onLook={kind.family === "clip" ? (l) => setExampleLook(l) : undefined}
                   lookMode={editing ? "offer" : "auto"}
