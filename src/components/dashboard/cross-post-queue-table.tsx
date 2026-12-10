@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { AccountBadge } from "@/components/ui/account-badge";
 import { CrossPostTriageDialog, type GateFailure } from "./cross-post-triage-dialog";
-import type { TargetCommonalityRow } from "@/lib/cross-post-usual";
+import { usualAllDone, type TargetCommonalityRow } from "@/lib/cross-post-usual";
+import { trackUsage } from "@/lib/usage/track";
 import type { ChannelReach } from "@/lib/channel-reach";
 import type {
   BrandAccount,
@@ -25,6 +26,12 @@ interface CrossPostQueueTableProps {
   channelReach?: Record<string, ChannelReach>;
   onMutate: () => void;
 }
+
+// Hot posts that already have a copy on every usual channel of their format
+// fold behind one line at the bottom — the curator was dismissing them one by
+// one because there was nothing left to post. The open/closed choice sticks
+// per browser.
+const SHOW_DONE_KEY = "cross-post-queue:show-done";
 
 function formatCompact(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -100,6 +107,53 @@ export function CrossPostQueueTable({
       return String(av).localeCompare(String(bv)) * dir;
     });
   }, [items, sortKey, sortDir]);
+
+  // Split after sorting so both halves keep the chosen order.
+  const [openItems, doneItems] = useMemo(() => {
+    const open: CrossPostCandidate[] = [];
+    const done: CrossPostCandidate[] = [];
+    for (const item of sortedItems) {
+      (usualAllDone(targetCommonality?.[item.format], item.existingCrossPosts) ? done : open).push(item);
+    }
+    return [open, done];
+  }, [sortedItems, targetCommonality]);
+
+  const [showDone, setShowDone] = useState(false);
+  useEffect(() => {
+    try {
+      setShowDone(window.localStorage.getItem(SHOW_DONE_KEY) === "1");
+    } catch {
+      // storage blocked: stay folded
+    }
+  }, []);
+  const toggleDone = () => {
+    const next = !showDone;
+    setShowDone(next);
+    trackUsage(next ? "cross-post:usual-done:unfold" : "cross-post:usual-done:fold", brand);
+    try {
+      window.localStorage.setItem(SHOW_DONE_KEY, next ? "1" : "0");
+    } catch {
+      // storage blocked: the choice lasts this visit
+    }
+  };
+  const shownMarked = useRef(false);
+  useEffect(() => {
+    if (shownMarked.current || doneItems.length === 0) return;
+    shownMarked.current = true;
+    trackUsage("cross-post:usual-done:shown", brand);
+  }, [doneItems.length, brand]);
+
+  const renderRow = (item: CrossPostCandidate) => (
+    <CrossPostQueueRow
+      key={item.id}
+      item={item}
+      brandAccounts={brandAccounts}
+      brand={brand}
+      targetCommonality={targetCommonality}
+      channelReach={channelReach}
+      onActioned={onMutate}
+    />
+  );
 
   if (items.length === 0) {
     return (
@@ -192,17 +246,31 @@ export function CrossPostQueueTable({
             </tr>
           </thead>
           <tbody>
-            {sortedItems.map((item) => (
-              <CrossPostQueueRow
-                key={item.id}
-                item={item}
-                brandAccounts={brandAccounts}
-                brand={brand}
-                targetCommonality={targetCommonality}
-                channelReach={channelReach}
-                onActioned={onMutate}
-              />
-            ))}
+            {openItems.map(renderRow)}
+            {openItems.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground text-sm">
+                  Every hot post is already on its usual channels.
+                </td>
+              </tr>
+            )}
+            {doneItems.length > 0 && (
+              <tr className="border-t border-border">
+                <td colSpan={7} className="px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={toggleDone}
+                    aria-expanded={showDone}
+                    data-testid="cross-post-done-toggle"
+                    className="text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="These hot posts already have a copy on every channel their format usually goes to."
+                  >
+                    {showDone ? "▾" : "▸"} {doneItems.length} already on their usual channels
+                  </button>
+                </td>
+              </tr>
+            )}
+            {showDone && doneItems.map(renderRow)}
           </tbody>
         </table>
       </div>

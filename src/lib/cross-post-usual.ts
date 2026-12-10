@@ -40,6 +40,23 @@ export function usualTargetKeys(
   return out;
 }
 
+/** True when the source already has a copy on EVERY usual target of its
+ *  format (any status, killed included: the decision was made). The
+ *  cross-post queue folds these: the curator dismissed them one by one
+ *  because there was nothing left to post. False when the format has no
+ *  usual yet, so a new format's hot posts always stay in view. */
+export function usualAllDone(
+  ranking: TargetCommonalityRow[] | undefined,
+  existing: Array<{ accountId: string; postType: string | null }>,
+): boolean {
+  if (!ranking?.length) return false;
+  const allKeys = ranking.map((r) => `${r.accountId}:${r.postType}`);
+  const usual = usualTargetKeys(ranking, allKeys);
+  if (usual.length === 0) return false;
+  const done = new Set(existing.map((e) => `${e.accountId}:${e.postType ?? ""}`));
+  return usual.every((k) => done.has(k));
+}
+
 // ── The target's usual editor ───────────────────────────────────────────
 // Some targets always end up with one person: the curator cross-posts a
 // reel everywhere assigned to themself, then hands the YouTube Short to the
