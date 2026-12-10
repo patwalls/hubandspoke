@@ -17,7 +17,8 @@ import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { productionItems } from "@/lib/db/schema";
 import { createShortLink, findShortLinksByContent, getShortLink, listShortLinks, updateShortLink, ShortLinksApiError, type ShortLink } from "@/lib/services/short-links";
-import { buildDestinationUrl, suggestCtaDestination } from "@/lib/services/draft-algorithm/tracked-cta";
+import { buildDestinationUrl } from "@/lib/services/draft-algorithm/tracked-cta";
+import { cachedDmSuggestion } from "@/lib/services/dm-destination-suggestion";
 import { usesCtaOffer } from "@/lib/services/cta-offer";
 import { REBRANDLY_DM_BASE_URL, brandShortName, isBrandDmSlashtag, perPostDmSlashtag, usesRebrandlyDm } from "@/lib/cta-offer-brands";
 import { createLink, getLinkBySlashtag, listWorkspaceLinks, updateLinkDestination, type RebrandlyLink } from "@/lib/services/rebrandly";
@@ -95,7 +96,7 @@ export async function ensureDmKeyword(itemId: string): Promise<string | null> {
   // slug on the item doesn't count as attached.
   if (usesRebrandlyDm(item.brand)) {
     if (item.slug && isBrandDmSlashtag(item.brand, item.slug)) return item.slug;
-    const [keyword, destination] = await Promise.all([pickFreeRebrandlyKeyword(item.brand), suggestCtaDestination({ productionItemId: itemId, channel: "instagram" })]);
+    const [keyword, destination] = await Promise.all([pickFreeRebrandlyKeyword(item.brand), cachedDmSuggestion(itemId)]);
     if (!keyword || !destination) return null;
     await attachRebrandlyDmKeyword({ itemId, brand: item.brand, keywordSlug: keyword.slug, destinationUrl: destination });
     return keyword.slug;
@@ -104,7 +105,7 @@ export async function ensureDmKeyword(itemId: string): Promise<string | null> {
   // Story keyword (go.starterstory.com + its ManyChat).
   if (usesCtaOffer(item.brand)) return null;
   if (item.slug) return item.slug;
-  const [keyword, destination] = await Promise.all([pickFreeDmKeyword(), suggestCtaDestination({ productionItemId: itemId, channel: "instagram" })]);
+  const [keyword, destination] = await Promise.all([pickFreeDmKeyword(), cachedDmSuggestion(itemId)]);
   if (!keyword || !destination) return null;
   await attachDmKeyword({ itemId, keywordSlug: keyword.slug, destinationUrl: destination });
   return keyword.slug;

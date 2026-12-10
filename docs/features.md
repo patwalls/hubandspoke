@@ -295,6 +295,13 @@ shim are gone. Replacement architecture:
   prompts for its destination URL (shared across all posts using that slug),
   then two writes land: `PATCH /api/short-links/:slug` + `PUT /api/production-items`
   setting `productionItems.short_link_slug`.
+- **The suggested link is ready before the click (2026-12-10).** The dialog prefills the
+  destination with the CTA picker's suggestion (an LLM pick, 4–12 s). Opening an
+  Instagram post with no keyword now calls `POST /api/production-items/[id]/suggested-dm-destination/warm`,
+  which queues `dm-suggestion-warm` on the worker; the pick is stored in the
+  `dm_destination_suggestions` table (one row per post, keyed by a hash of caption /
+  title / format / utm, 7-day max age) and `GET …/suggested-dm-destination` and
+  `ensureDmKeyword` answer from it. Measured by `dm-keyword:suggest-wait:<bucket>`.
 - **The caption follows the keyword (2026-11-18).** After the dialog saves, the
   post's current draft caption is rewritten to the new keyword (toast "Caption now
   says X", mark `dm-keyword:caption-followed`) — on the post page and in the clip

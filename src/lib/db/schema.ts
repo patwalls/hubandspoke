@@ -3241,3 +3241,21 @@ export const llmCalls = pgTable(
     index("idx_llm_calls_feature_created").on(table.feature, table.createdAt),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// DM destination suggestions — the Attach-DM-keyword dialog's suggested link
+// (the post's CTA target + utm, an LLM pick that takes seconds), cached per
+// post. Written by src/lib/services/dm-destination-suggestion.ts — on the
+// worker when an Instagram post without a keyword is opened, else by the
+// dialog's own ask. `inputKey` hashes what the pick reads (caption, title,
+// format, utm); a changed caption misses and is picked again.
+// ---------------------------------------------------------------------------
+
+export const dmDestinationSuggestions = pgTable("dm_destination_suggestions", {
+  productionItemId: uuid("production_item_id")
+    .primaryKey()
+    .references(() => productionItems.id, { onDelete: "cascade" }),
+  inputKey: text("input_key").notNull(),
+  destination: text("destination").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
