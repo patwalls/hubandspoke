@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { usualEditorOf, usuallyNeedsEdit, usualTargetKeys, wentToEditorFirst, type TargetCommonalityRow } from "./cross-post-usual";
+import { usualAllDone, usualEditorOf, usuallyNeedsEdit, usualTargetKeys, wentToEditorFirst, type TargetCommonalityRow } from "./cross-post-usual";
 
 const row = (accountId: string, postType: string, recentSources: number, recentTotal: number, count = recentSources): TargetCommonalityRow => ({
   accountId,
@@ -98,5 +98,38 @@ describe("usuallyNeedsEdit", () => {
 
   it("only looks at the latest five", () => {
     expect(usuallyNeedsEdit([...Array.from({ length: 5 }, () => movedToEditor), straightOut])).toBe(true);
+  });
+});
+
+describe("usualAllDone", () => {
+  // A reel format whose usual is TikTok + Shorts + X (a second TikTok is occasional).
+  const ranking = [
+    row("tt", "tiktok", 27, 43),
+    row("yt", "youtube_shorts", 27, 43),
+    row("x", "x", 23, 43),
+    row("tt2", "tiktok", 16, 43),
+  ];
+  const copy = (accountId: string, postType: string | null) => ({ accountId, postType });
+
+  it("is done when every usual target already has a copy", () => {
+    expect(usualAllDone(ranking, [copy("tt", "tiktok"), copy("yt", "youtube_shorts"), copy("x", "x")])).toBe(true);
+  });
+
+  it("is not done while one usual target is still missing", () => {
+    expect(usualAllDone(ranking, [copy("tt", "tiktok"), copy("yt", "youtube_shorts")])).toBe(false);
+  });
+
+  it("ignores occasional targets: a missing second TikTok doesn't keep it open", () => {
+    expect(usualAllDone(ranking, [copy("x", "x"), copy("yt", "youtube_shorts"), copy("tt", "tiktok"), copy("li", "linkedin")])).toBe(true);
+  });
+
+  it("never folds a format with no usual yet", () => {
+    expect(usualAllDone([row("a", "x", 2, 2)], [copy("a", "x")])).toBe(false);
+    expect(usualAllDone(undefined, [copy("a", "x")])).toBe(false);
+    expect(usualAllDone([], [])).toBe(false);
+  });
+
+  it("matches on account AND post type (an X copy on another account doesn't count)", () => {
+    expect(usualAllDone(ranking, [copy("tt", "tiktok"), copy("yt", "youtube_shorts"), copy("x2", "x")])).toBe(false);
   });
 });
