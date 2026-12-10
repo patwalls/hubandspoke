@@ -20,7 +20,7 @@ export function AccountsSidebarNav({ brand, hints }: Props) {
     { href: base, label: "Accounts", section: "accounts" },
     { href: `${base}/goals`, label: "Goals" },
     { href: `${base}/boundaries`, label: "Boundaries" },
-    { href: `${base}/cross-posting`, label: "Cross posting", section: "cross-posting" },
+    { href: `${base}/cross-posting`, label: "Cross posting" },
     { href: `${base}/statuses`, label: "Statuses" },
     { href: `${base}/brand-assets`, label: "Brand assets", section: "brand-assets" },
     // Formats live on their own page; listed last so the brand's whole

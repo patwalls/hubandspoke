@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 
 // brand-setup M1: the Accounts sidebar says how much of each setup section
-// the brand has ("4", or a muted "none yet"), plus a Formats row, so the
+// the brand has ("4", or a muted "none yet") for Accounts and Brand assets, plus a Formats row, so the
 // person setting a brand up sees what's left without opening each section.
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -27,7 +27,6 @@ test("Accounts sidebar shows what each setup section holds", async ({ page }) =>
     const [c] = await sql`
       SELECT
         (SELECT count(*)::int FROM accounts a JOIN brands b ON b.id = a.brand_id WHERE b.slug = 'starter-story' AND a.is_active) AS accounts,
-        (SELECT count(*)::int FROM cross_post_rules WHERE brand = 'starter-story' AND active) AS rules,
         (SELECT count(*)::int FROM brand_watermarks w JOIN brands b ON b.id = w.brand_id WHERE b.slug = 'starter-story') AS assets,
         (SELECT count(*)::int FROM formats WHERE brand = 'starter-story') AS formats`;
     const text = (n: number) => (n > 0 ? String(n) : "none yet");
@@ -39,10 +38,10 @@ test("Accounts sidebar shows what each setup section holds", async ({ page }) =>
 
     const nav = page.getByRole("navigation", { name: "Brand setup" });
     await expect(nav.getByTestId("setup-hint-accounts")).toHaveText(text(c.accounts));
-    await expect(nav.getByTestId("setup-hint-cross-posting")).toHaveText(text(c.rules));
     await expect(nav.getByTestId("setup-hint-brand-assets")).toHaveText(text(c.assets));
     await expect(nav.getByTestId("setup-hint-formats")).toHaveText(text(c.formats));
-    // Sections without a count (Goals, Statuses…) show none.
+    // Sections without a count (Goals, Cross posting, Statuses…) show none.
+    await expect(nav.getByTestId("setup-hint-cross-posting")).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Statuses" })).toHaveText("Statuses");
 
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });

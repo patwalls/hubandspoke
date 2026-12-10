@@ -4,6 +4,10 @@
  * person setting a brand up sees what is left without opening every
  * section (and every brand) one by one.
  *
+ * Only sections people fill in themselves get a hint: Cross posting is a
+ * read-only retrospective (its rules table is Planned-removal), Statuses are
+ * seeded for every brand, Goals/Boundaries have no "empty" state.
+ *
  * Pure: counts in, one short hint per section out. `empty` drives the
  * muted "none yet" styling and the usage mark when someone opens a section
  * that had nothing in it.
@@ -12,15 +16,13 @@
 export interface BrandSetupCounts {
   /** Active social accounts on the brand. */
   accounts: number;
-  /** Active cross-post rules (source → target platform) for the brand. */
-  crossPostRules: number;
   /** Watermarks / logos uploaded under Brand assets. */
   brandAssets: number;
   /** Formats in the brand's library. */
   formats: number;
 }
 
-export type BrandSetupSection = "accounts" | "cross-posting" | "brand-assets" | "formats";
+export type BrandSetupSection = "accounts" | "brand-assets" | "formats";
 
 export interface BrandSetupHint {
   /** What the sidebar shows to the right of the label. */
@@ -36,7 +38,6 @@ export function brandSetupHints(
     n > 0 ? { text: String(n), empty: false } : { text: "none yet", empty: true };
   return {
     accounts: hint(counts.accounts),
-    "cross-posting": hint(counts.crossPostRules),
     "brand-assets": hint(counts.brandAssets),
     formats: hint(counts.formats),
   };
