@@ -21,6 +21,7 @@ import { resolveSchemaForPlatforms } from "@/lib/platform-field-schemas";
 import { getPresignedGetUrl } from "@/lib/s3";
 import { getChannelsForFormats } from "@/lib/format-channels";
 import { checkRepostReadiness } from "@/lib/services/descript-derivative";
+import { getFormatSuggestion } from "@/lib/services/format-suggestion";
 import { hasAnyCarouselRow } from "@/lib/services/media-introspection";
 import {
   classifyMediaSource,
@@ -136,6 +137,14 @@ export async function getProductionItemDetail(id: string) {
       .from(formats)
       .where(eq(formats.brand, item.brand))
       .orderBy(formats.name);
+
+    // A post with no format is offered the one people would pick (its copy's
+    // format, or the format always set by hand on this account) — one click
+    // on the page. Null when it has a format.
+    const formatSuggestion = await getFormatSuggestion(
+      item,
+      brandFormats.map((f) => f.name),
+    );
 
     // Whether this item has a platform we can draft for — drives the
     // "Generate draft" button's enabled state. Lookup is by platform (where
@@ -769,6 +778,7 @@ export async function getProductionItemDetail(id: string) {
       })),
       formatNames: brandFormats.map((f) => f.name),
       formats: brandFormats,
+      formatSuggestion,
       repurposeTargets,
       pillar,
       editor,
