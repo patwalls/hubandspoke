@@ -58,3 +58,23 @@ export function formatSetupChips(f: FormatSetupInput): FormatSetupChip[] {
   }
   return chips;
 }
+
+/**
+ * The start of a format's Skill for the Setup column's "Skill" chip hover —
+ * a producer surveying another brand's formats reads what each Skill says
+ * without opening the format (formats-survey M3). Whitespace runs collapse
+ * to one line break so a long Skill fits the tooltip; cut at a word, with
+ * "…" when anything was dropped. Empty Skill → null (no preview).
+ */
+export function skillPreview(instructions: string | null | undefined, max = 480): string | null {
+  const text = (instructions ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ ?\n\s*/g, "\n")
+    .trim();
+  if (!text) return null;
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const lastSpace = cut.search(/\s\S*$/);
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
