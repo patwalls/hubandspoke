@@ -25,7 +25,8 @@ import type { FormatEditorRules } from "@/lib/db/schema";
 import { pendingEditorRules } from "@/lib/format-skill";
 import { trackUsage } from "@/lib/usage/track";
 import { rememberFormatRun } from "@/lib/formats/format-run";
-import { formatSetupChips } from "@/lib/formats/format-setup";
+import { formatSetupChips, skillPreview } from "@/lib/formats/format-setup";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface AssignableUser {
   id: string;
@@ -279,6 +280,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
       </div>
 
       <div className="rounded-md border border-border bg-card">
+        <TooltipProvider>
         <Table>
           <TableHeader>
             <TableRow>
@@ -387,19 +389,48 @@ export function FormatsPageContent({ brand }: { brand: string }) {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1 max-w-[220px]" data-testid="format-setup">
-                      {formatSetupChips(f).map((c) => (
-                        <span
-                          key={c.key}
-                          title={c.title}
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium whitespace-nowrap ${
-                            c.missing
-                              ? "border border-dashed border-border text-muted-foreground"
-                              : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {c.label}
-                        </span>
-                      ))}
+                      {formatSetupChips(f).map((c) => {
+                        const chipClass = `inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium whitespace-nowrap ${
+                          c.missing
+                            ? "border border-dashed border-border text-muted-foreground"
+                            : "bg-muted text-muted-foreground"
+                        }`;
+                        const preview = c.key === "skill" ? skillPreview(f.instructions) : null;
+                        if (!preview) {
+                          return (
+                            <span key={c.key} title={c.title} className={chipClass}>
+                              {c.label}
+                            </span>
+                          );
+                        }
+                        // Hover the Skill chip → the Skill's opening, so a
+                        // survey of another brand's formats reads each Skill
+                        // from the list instead of opening every format.
+                        return (
+                          <Tooltip
+                            key={c.key}
+                            onOpenChange={(open) => {
+                              if (open) trackUsage("formats:skill-peek", brand);
+                            }}
+                          >
+                            <TooltipTrigger
+                              type="button"
+                              className={`${chipClass} cursor-help hover:text-foreground`}
+                              data-testid="format-skill-chip"
+                            >
+                              {c.label}
+                            </TooltipTrigger>
+                            <TooltipContent
+                              side="left"
+                              align="start"
+                              className="max-w-sm text-xs leading-relaxed whitespace-pre-line"
+                              data-testid="format-skill-peek"
+                            >
+                              {preview}
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
@@ -435,6 +466,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
             )}
           </TableBody>
         </Table>
+        </TooltipProvider>
       </div>
     </div>
   );

@@ -24,6 +24,12 @@ test("the Formats list shows each format's setup", async ({ page }) => {
     await expect(full.getByTestId("format-setup")).not.toContainText("No skill");
     await expect(bare.getByTestId("format-setup")).toHaveText("No skill");
 
+    // Hovering the Skill chip reads the Skill without opening the format.
+    await expect(bare.getByTestId("format-skill-chip")).toHaveCount(0);
+    await full.getByTestId("format-skill-chip").hover();
+    await expect(page.getByTestId("format-skill-peek")).toHaveText("Open on the number.");
+    await expect(page).toHaveURL(/\/starter-story\/formats$/);
+
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
   } finally {
     await sql`DELETE FROM formats WHERE brand = 'starter-story' AND name LIKE ${prefix + "%"}`;
