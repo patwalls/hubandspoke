@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth-guards";
-import { suggestCtaDestination } from "@/lib/services/draft-algorithm/tracked-cta";
+import { cachedDmSuggestion } from "@/lib/services/dm-destination-suggestion";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -18,7 +18,9 @@ export const maxDuration = 60;
  * best CTA target (episode-first / best lead magnet) + utm_source=instagram +
  * the post's utm_campaign. Read-only — mints nothing. Fail-soft: returns
  * `{ destination: null }` on any error so the dialog just keeps its manual
- * default.
+ * default. Answers from dm_destination_suggestions when the post's inputs
+ * haven't changed (usually warmed by the worker when the post was opened —
+ * see ./warm), else picks and stores.
  */
 export async function GET(_request: NextRequest, context: RouteContext) {
   const guard = await requireSession();
@@ -27,10 +29,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
 
   try {
-    const destination = await suggestCtaDestination({
-      productionItemId: id,
-      channel: "instagram",
-    });
+    const destination = await cachedDmSuggestion(id);
     return NextResponse.json({ destination });
   } catch (err) {
     console.error("suggested-dm-destination failed:", err);

@@ -150,7 +150,7 @@ import { recordVisit } from "@/lib/hooks/use-recent-items";
 import { startVisibleInterval } from "@/lib/visible-interval";
 import { validatePublishedLinkPlatform } from "@/lib/published-link-validation";
 import { trackUsage } from "@/lib/usage/track";
-import { prefetchDmSuggestion } from "@/lib/dm-suggestion-cache";
+import { prefetchDmSuggestion, warmDmSuggestion } from "@/lib/dm-suggestion-cache";
 import { StatusAge, type StatusSinceProp } from "@/components/dashboard/status-age";
 import type { StatusHolder } from "@/lib/production/status-holder";
 import { usePostReadMarks } from "./use-post-read-marks";
@@ -587,6 +587,18 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
   // Tracks the prior poll's running state so we can detect the running→idle
   // edge (the algorithm just committed its draft). `loadRef` lets this early
   // effect call the `load` refetch that's defined further down without a TDZ.
+  // An Instagram post without a DM keyword: have the worker pick the Attach
+  // dialog's suggested link now (an LLM pick, seconds), once per post, so it's
+  // ready when "+ Attach DM keyword" opens. No LLM call in the request.
+  const warmItemId = data?.item?.id;
+  const warmPostType = data?.item?.postType;
+  const warmSlug = data?.item?.shortLinkSlug;
+  useEffect(() => {
+    if (!warmItemId || warmSlug || !canEdit) return;
+    if (typeof warmPostType !== "string" || !warmPostType.startsWith("instagram_")) return;
+    warmDmSuggestion(warmItemId);
+  }, [warmItemId, warmPostType, warmSlug, canEdit]);
+
   const prevDraftRunningRef = useRef(false);
   const loadRef = useRef<(() => void) | null>(null);
   useEffect(() => {

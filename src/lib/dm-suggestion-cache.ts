@@ -58,7 +58,28 @@ export function prefetchDmSuggestion(itemId: string): void {
   void getDmSuggestion(itemId);
 }
 
+const warmed = new Set<string>();
+
+/**
+ * Ask the server to pick this post's suggestion on the worker (stored in
+ * dm_destination_suggestions), once per post per page session — called when an
+ * Instagram post without a keyword opens, long before anyone clicks Attach.
+ * Fire-and-forget; the server queues nothing when it's already stored.
+ */
+export function warmDmSuggestion(
+  itemId: string,
+  opts: { post?: (url: string) => Promise<unknown> } = {},
+): void {
+  if (warmed.has(itemId)) return;
+  warmed.add(itemId);
+  const post = opts.post ?? ((url: string) => fetch(url, { method: "POST" }));
+  void post(`/api/production-items/${itemId}/suggested-dm-destination/warm`).catch(() => {
+    warmed.delete(itemId);
+  });
+}
+
 /** Tests only. */
 export function clearDmSuggestionCache(): void {
   entries.clear();
+  warmed.clear();
 }

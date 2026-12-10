@@ -3,6 +3,7 @@ import {
   DM_SUGGESTION_TTL_MS,
   clearDmSuggestionCache,
   getDmSuggestion,
+  warmDmSuggestion,
 } from "./dm-suggestion-cache";
 
 describe("getDmSuggestion", () => {
@@ -50,5 +51,26 @@ describe("getDmSuggestion", () => {
     expect(miss).toHaveBeenCalledTimes(1);
     expect(boom).toHaveBeenCalledTimes(1);
     expect(hit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("warmDmSuggestion", () => {
+  beforeEach(() => clearDmSuggestionCache());
+
+  it("asks the server once per post, however often the page re-renders", async () => {
+    const post = vi.fn(async () => ({}));
+    warmDmSuggestion("p1", { post });
+    warmDmSuggestion("p1", { post });
+    warmDmSuggestion("p2", { post });
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledWith("/api/production-items/p1/suggested-dm-destination/warm");
+  });
+
+  it("tries again after a failed ask", async () => {
+    const post = vi.fn(async () => { throw new Error("offline"); });
+    warmDmSuggestion("p1", { post });
+    await new Promise((r) => setTimeout(r, 0));
+    warmDmSuggestion("p1", { post });
+    expect(post).toHaveBeenCalledTimes(2);
   });
 });
