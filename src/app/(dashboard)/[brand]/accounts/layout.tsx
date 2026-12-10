@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { fetchBrandBySlug } from "@/lib/db/brands";
 import { AccountsSidebarNav } from "@/components/dashboard/accounts-sidebar-nav";
+import { getBrandSetupCounts } from "@/lib/db/brand-setup";
+import { brandSetupHints } from "@/lib/brand-setup/hints";
 
 interface BrandAccountsLayoutProps {
   children: React.ReactNode;
@@ -18,6 +20,7 @@ export default async function BrandAccountsLayout({
   const { brand } = await params;
   const brandConfig = await fetchBrandBySlug(brand);
   if (!brandConfig) notFound();
+  const hints = brandSetupHints(await getBrandSetupCounts(brandConfig.id, brand));
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-6 md:gap-8">
@@ -30,7 +33,7 @@ export default async function BrandAccountsLayout({
             {brandConfig.label}
           </p>
         </div>
-        <AccountsSidebarNav brand={brand} />
+        <AccountsSidebarNav brand={brand} hints={hints} />
       </aside>
       <main className="min-w-0">{children}</main>
     </div>
