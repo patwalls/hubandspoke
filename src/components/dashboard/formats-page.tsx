@@ -25,6 +25,7 @@ import type { FormatEditorRules } from "@/lib/db/schema";
 import { pendingEditorRules } from "@/lib/format-skill";
 import { trackUsage } from "@/lib/usage/track";
 import { rememberFormatRun } from "@/lib/formats/format-run";
+import { unformattedContentHref, unformattedLine } from "@/lib/formats/unformatted";
 import { formatSetupChips, skillPreview } from "@/lib/formats/format-setup";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -94,6 +95,26 @@ export function FormatsPageContent({ brand }: { brand: string }) {
   useEffect(() => {
     fetchFormats();
   }, [fetchFormats]);
+
+  // One quiet line beside the Channel filter: how many recent posts have no
+  // format, linking to the Content list filtered to them (posts-find-their-
+  // format M1). Nothing when the brand has no formats or nothing is missing.
+  const [unformatted, setUnformatted] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/formats/unformatted?brand=${encodeURIComponent(brand)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { count: number; formatCount: number } | null) => {
+        if (cancelled || !j) return;
+        const line = unformattedLine(j);
+        setUnformatted(line);
+        if (line) trackUsage("formats:unformatted:shown", brand);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [brand]);
 
 
   useEffect(() => {
@@ -277,6 +298,16 @@ export function FormatsPageContent({ brand }: { brand: string }) {
           options={channelOptions}
           onChange={(v) => urlFilters.set("channel", v)}
         />
+        {unformatted && (
+          <Link
+            href={unformattedContentHref(brand)}
+            onClick={() => trackUsage("formats:unformatted:open", brand)}
+            className="ml-auto text-xs text-muted-foreground hover:text-foreground hover:underline"
+            data-testid="formats-unformatted-link"
+          >
+            {unformatted} →
+          </Link>
+        )}
       </div>
 
       <div className="rounded-md border border-border bg-card">

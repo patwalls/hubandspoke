@@ -283,6 +283,7 @@ export function ContentView({ brand }: ContentViewProps) {
         selectedOrigin={selectedOrigin}
         accounts={accounts}
         formats={data?.formats ?? []}
+        offerNoFormat
         showViewType={false}
         onStartDateChange={(v) => filters.set("startDate", v)}
         onEndDateChange={(v) => filters.set("endDate", v)}
