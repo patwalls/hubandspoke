@@ -167,6 +167,8 @@ import { LearnedEditsChip } from "./learned-edits-chip";
 import { leavePublishedConfirm } from "@/lib/status/leave-published";
 import { CrossPostPasteLinks } from "./cross-post-paste-links";
 import { CopiesLine } from "./copies-line";
+import { FormatSuggestionChip } from "./format-suggestion-chip";
+import type { FormatSuggestion } from "@/lib/format-suggestion";
 import { useCanEditBrand } from "@/components/brand-access";
 import { ViewsCount } from "@/components/dashboard/views-count";
 
@@ -321,6 +323,8 @@ interface DetailResponse {
   totalViews: number;
   formatNames: string[];
   formats: BrandFormat[];
+  /** The one-click format offered when the post has none (null otherwise). */
+  formatSuggestion?: FormatSuggestion | null;
   repurposeTargets: BrandFormat[];
   pillar: PillarRef | null;
   editor: AssignableUser | null;
@@ -2711,6 +2715,16 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
                 </Command>
               </PopoverContent>
             </Popover>
+            {canEdit && !format && data.formatSuggestion && (
+              <FormatSuggestionChip
+                suggestion={data.formatSuggestion}
+                brand={brand}
+                onApply={(name) => {
+                  setFormat(name);
+                  void persistField({ format: name });
+                }}
+              />
+            )}
             {currentFormat && (
               <Link
                 href={`/${brand}/formats/${currentFormat.id}`}

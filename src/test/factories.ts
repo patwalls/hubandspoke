@@ -1043,11 +1043,14 @@ export async function createTestContentEvent(opts: {
   eventType?: string;
   payload?: Record<string, unknown>;
   createdAt?: Date;
+  /** The person who made the change; omit for a system/algorithm event. */
+  userId?: string | null;
 }) {
   const [row] = await db
     .insert(contentEvents)
     .values({
       contentItemId: opts.contentItemId,
+      userId: opts.userId ?? null,
       eventType: opts.eventType ?? "content_changed",
       payload: (opts.payload ?? { type: "content_changed", field: "title" }) as never,
       ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
