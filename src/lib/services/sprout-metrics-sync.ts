@@ -36,6 +36,25 @@ import {
 export type FetchSproutPosts = (profileIds: string[], since: Date, until: Date) => Promise<SproutPost[]>;
 export type ListSproutProfiles = () => Promise<SproutProfile[]>;
 
+/**
+ * Sprout rejects a whole analytics request with 403 "Unauthorized customer
+ * profile IDs in request: [a, b]" when any one profile in it is no longer
+ * covered by the token (prod 2026-12-10: two profiles took down every run).
+ * Drop the named ids, note them in `skipped`, and retry the rest once.
+ */
+export async function fetchSkippingUnauthorized(fetchPosts: FetchSproutPosts, ids: string[], since: Date, until: Date, skipped: Set<string>): Promise<SproutPost[]> {
+  try {
+    return await fetchPosts(ids, since, until);
+  } catch (err) {
+    const named = err instanceof Error && /\b403\b/.test(err.message) ? err.message.match(/Unauthorized customer profile IDs in request: \[([^\]]*)\]/) : null;
+    const bad = new Set((named?.[1] ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+    const rest = ids.filter((id) => !bad.has(id));
+    if (bad.size === 0 || rest.length === ids.length) throw err;
+    for (const id of ids) if (bad.has(id)) skipped.add(id);
+    return rest.length > 0 ? fetchPosts(rest, since, until) : [];
+  }
+}
+
 /** Sprout network_type → accounts.platform. X is left out on purpose: Sprout does return X impressions
  *  (verified 2026-11-30), but they're the same public number SC already gives us, so v1 doesn't link X. */
 export const SPROUT_NETWORK_TO_PLATFORM: Record<string, string> = {
@@ -243,10 +262,11 @@ export async function linkSproutProfiles(opts: {
   // handles differ (e.g. renamed pages). Pull a month of the leftover
   // profiles' posts in one call and see which H&S account owns them.
   if (pending.length > 0) {
+    const skipped = new Set<string>();
     const since = new Date(now.getTime() - 30 * 86_400_000);
     const posts: SproutPost[] = [];
     for (let i = 0; i < pending.length; i += SPROUT_MAX_PROFILES_PER_REQUEST) {
-      posts.push(...(await fetchPosts(pending.slice(i, i + SPROUT_MAX_PROFILES_PER_REQUEST).map((p) => p.customerProfileId), since, now)));
+      posts.push(...(await fetchSkippingUnauthorized(fetchPosts, pending.slice(i, i + SPROUT_MAX_PROFILES_PER_REQUEST).map((p) => p.customerProfileId), since, now, skipped)));
     }
     for (const p of pending) {
       const platform = SPROUT_NETWORK_TO_PLATFORM[p.networkType];
@@ -282,6 +302,8 @@ export interface SproutSyncResult {
   matched: number;
   unmatched: number;
   updated: number;
+  /** Linked profiles Sprout refused (403) this run; their accounts kept their old numbers. */
+  unauthorizedProfiles: string[];
 }
 
 export async function syncSproutMetrics(opts: {
@@ -299,14 +321,16 @@ export async function syncSproutMetrics(opts: {
     .where(isNotNull(accounts.sproutCustomerProfileId));
   const accountByProfile = new Map(linked.map((a) => [a.profileId!, a]));
 
-  const result: SproutSyncResult = { profiles: linked.length, posts: 0, matched: 0, unmatched: 0, updated: 0 };
+  const result: SproutSyncResult = { profiles: linked.length, posts: 0, matched: 0, unmatched: 0, updated: 0, unauthorizedProfiles: [] };
   if (linked.length === 0) return result;
 
   const posts: SproutPost[] = [];
+  const skipped = new Set<string>();
   const profileIds = [...accountByProfile.keys()];
   for (let i = 0; i < profileIds.length; i += SPROUT_MAX_PROFILES_PER_REQUEST) {
-    posts.push(...(await fetchPosts(profileIds.slice(i, i + SPROUT_MAX_PROFILES_PER_REQUEST), since, now)));
+    posts.push(...(await fetchSkippingUnauthorized(fetchPosts, profileIds.slice(i, i + SPROUT_MAX_PROFILES_PER_REQUEST), since, now, skipped)));
   }
+  result.unauthorizedProfiles = [...skipped];
   result.posts = posts.length;
 
   const accountIds = linked.map((a) => a.id);

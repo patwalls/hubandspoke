@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { SproutError } from "./sprout-client";
 import {
   changedFields,
+  fetchSkippingUnauthorized,
   linkedinIdTimeMs,
   matchLinkedInByTime,
   sproutMatchKey,
@@ -105,5 +107,44 @@ describe("changedFields", () => {
     const row = { id: "x", postType: "linkedin", platformContentId: "1", views: 327, viewsEstimated: false, viewsSource: "sprout", likes: 1, comments: 0, reach: null, shares: 2 };
     expect(changedFields(row, { views: 327, viewsEstimated: false, viewsSource: "sprout", likes: 1, shares: 2 })).toEqual({});
     expect(changedFields(row, { views: 400, reach: 300 })).toEqual({ views: 400, reach: 300 });
+  });
+});
+
+describe("fetchSkippingUnauthorized", () => {
+  const since = new Date("2026-06-01T00:00:00Z");
+  const until = new Date("2026-12-10T00:00:00Z");
+  // Prod 2026-12-10: Sprout 403s the whole batch when any one profile is no longer authorized.
+  const sprout = (bad: string[]) => {
+    const calls: string[][] = [];
+    const fn = async (ids: string[]) => {
+      calls.push(ids);
+      const hit = ids.filter((id) => bad.includes(id));
+      if (hit.length) throw new SproutError(`Sprout POST /1647908/analytics/posts → 403: {"error":"Unauthorized customer profile IDs in request: [${hit.join(", ")}]"}`, 403);
+      return ids.map((id) => ({ customerProfileId: id, guid: `g${id}`, permaLink: null, postType: null, createdTime: "2026-12-01T00:00:00Z", metrics: {} }));
+    };
+    return Object.assign(fn, { calls });
+  };
+
+  it("drops the profiles Sprout names and still fetches the rest", async () => {
+    const fetch = sprout(["7152414", "7735432"]);
+    const skipped = new Set<string>();
+    const posts = await fetchSkippingUnauthorized(fetch, ["1", "7152414", "2", "7735432"], since, until, skipped);
+    expect(posts.map((p) => p.customerProfileId)).toEqual(["1", "2"]);
+    expect([...skipped]).toEqual(["7152414", "7735432"]);
+    expect(fetch.calls).toHaveLength(2);
+  });
+
+  it("returns nothing when every profile in the batch is refused", async () => {
+    const skipped = new Set<string>();
+    expect(await fetchSkippingUnauthorized(sprout(["9"]), ["9"], since, until, skipped)).toEqual([]);
+    expect([...skipped]).toEqual(["9"]);
+  });
+
+  it("rethrows any other failure", async () => {
+    const boom = async () => { throw new SproutError("Sprout POST /x → 500: oops", 500); };
+    await expect(fetchSkippingUnauthorized(boom, ["1"], since, until, new Set())).rejects.toThrow("500");
+    // A 403 naming ids not in this batch is not ours to swallow.
+    const stranger = async () => { throw new SproutError(`Sprout POST /x → 403: {"error":"Unauthorized customer profile IDs in request: [42]"}`, 403); };
+    await expect(fetchSkippingUnauthorized(stranger, ["1"], since, until, new Set())).rejects.toThrow("403");
   });
 });
