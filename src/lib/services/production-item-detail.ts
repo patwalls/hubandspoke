@@ -22,6 +22,8 @@ import { getPresignedGetUrl } from "@/lib/s3";
 import { getChannelsForFormats } from "@/lib/format-channels";
 import { checkRepostReadiness } from "@/lib/services/descript-derivative";
 import { getFormatSuggestion } from "@/lib/services/format-suggestion";
+import { storedAiSuggestion } from "@/lib/services/bulk-format-suggest";
+import type { FormatSuggestion } from "@/lib/format-suggestion";
 import { hasAnyCarouselRow } from "@/lib/services/media-introspection";
 import {
   classifyMediaSource,
@@ -141,10 +143,17 @@ export async function getProductionItemDetail(id: string) {
     // A post with no format is offered the one people would pick (its copy's
     // format, or the format always set by hand on this account) — one click
     // on the page. Null when it has a format.
-    const formatSuggestion = await getFormatSuggestion(
+    // Neither rule fired: the bulk "Suggest formats" sort may have an AI
+    // pick stored for it (posts-find-their-format M3).
+    const brandFormatNames = brandFormats.map((f) => f.name);
+    let formatSuggestion: FormatSuggestion | null = await getFormatSuggestion(
       item,
-      brandFormats.map((f) => f.name),
+      brandFormatNames,
     );
+    if (!formatSuggestion && !item.format) {
+      const stored = await storedAiSuggestion(item.id, brandFormatNames);
+      if (stored) formatSuggestion = { name: stored.name, reason: "ai", why: stored.why };
+    }
 
     // Whether this item has a platform we can draft for — drives the
     // "Generate draft" button's enabled state. Lookup is by platform (where

@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-10-suggest-formats",
+    shippedAt: "2026-12-10T15:49:31Z",
+    kind: "feature",
+    title: "Give your posts a format in bulk",
+    body: "Most synced posts have no format, so they're missing from per-format numbers. On Formats, click Suggest formats. AI sorts the last 90 days of posts into your formats and says why for each one. Untick any that are wrong, then set them all in one click. Posts that don't fit a format stay as they are.",
+    href: "/[brand]/formats",
+    screen: "formats:suggest:open",
+    audience: {
+      usersOf: ["/[brand]/formats", "/[brand]/formats/[id]", "/[brand]/content"],
+    },
+  },
+  {
     id: "2026-12-09-skill-from-past-posts",
     shippedAt: "2026-12-09T21:38:45Z",
     kind: "feature",

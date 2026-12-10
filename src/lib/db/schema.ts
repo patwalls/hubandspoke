@@ -3259,3 +3259,35 @@ export const dmDestinationSuggestions = pgTable("dm_destination_suggestions", {
   destination: text("destination").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Format suggestions — the format each published post with none would get,
+// for the Formats page's "Suggest formats" review, where people accept them
+// in bulk (posts-find-their-format M3). Written by the worker task
+// `format-suggest-brand` (src/lib/services/bulk-format-suggest.ts): the
+// structural rules first (same-title copy, the account's usual), else an LLM
+// reading the post against the brand's formats. `formatName` null = the model
+// said no format fits. `formatsKey` hashes the brand's format names when the
+// row was written: adding or renaming a format re-sorts every row. Accepting
+// sets production_items.format and deletes the row; Skip stamps dismissedAt.
+// ---------------------------------------------------------------------------
+
+export const formatSuggestions = pgTable(
+  "format_suggestions",
+  {
+    productionItemId: uuid("production_item_id")
+      .primaryKey()
+      .references(() => productionItems.id, { onDelete: "cascade" }),
+    brand: text("brand").notNull(),
+    formatName: text("format_name"),
+    // "copy" | "usual" | "ai" — see FormatSuggestionReason.
+    reason: text("reason").notNull(),
+    // One short line the reviewer reads ("A YouTube long video, like every
+    // Skill Leap Episode"). Null for the structural rules (their reason says it).
+    why: text("why"),
+    formatsKey: text("formats_key").notNull(),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("format_suggestions_brand_idx").on(t.brand)],
+);

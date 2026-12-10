@@ -8,6 +8,7 @@ import { trackUsage } from "@/lib/usage/track";
 const WHY: Record<FormatSuggestion["reason"], string> = {
   copy: "The same post on another platform has this format",
   usual: "The format people always set on this account's posts like this one",
+  ai: "AI read the post and picked this format",
 };
 
 /**
@@ -35,7 +36,7 @@ export function FormatSuggestionChip({
     <button
       type="button"
       data-testid="format-suggestion"
-      title={`${WHY[suggestion.reason]}. Click to set it.`}
+      title={`${suggestion.reason === "ai" && suggestion.why ? `AI: ${suggestion.why.replace(/\.$/, "")}` : WHY[suggestion.reason]}. Click to set it.`}
       className="inline-flex h-7 max-w-[260px] items-center gap-1 rounded-md border border-dashed border-border px-2 text-xs text-muted-foreground hover:border-solid hover:bg-muted/50 hover:text-foreground transition-colors cursor-pointer"
       onClick={() => {
         trackUsage(`content:format-suggest:apply:${suggestion.reason}`, brand);

@@ -31,6 +31,7 @@ import { clipSectionStitchTask, type ClipSectionStitchPayload } from "./clip-sec
 import { designDraftTask, type DesignDraftPayload } from "./design-draft";
 import { newsletterDraftTask, type NewsletterDraftPayload } from "./newsletter-draft";
 import { dmSuggestionWarmTask, type DmSuggestionWarmPayload } from "./dm-suggestion-warm";
+import { formatSuggestBrandTask, type FormatSuggestBrandPayload } from "./format-suggest-brand";
 import {
   newsletterSectionRegenerateTask,
   type NewsletterSectionRegeneratePayload,
@@ -167,6 +168,7 @@ export interface TaskPayloads {
   "design-draft": DesignDraftPayload;
   "newsletter-draft": NewsletterDraftPayload;
   "dm-suggestion-warm": DmSuggestionWarmPayload;
+  "format-suggest-brand": FormatSuggestBrandPayload;
   "newsletter-section-regenerate": NewsletterSectionRegeneratePayload;
   "newsletter-slots-sweep": Record<string, never>;
   "newsletter-send-sweep": Record<string, never>;
@@ -257,6 +259,7 @@ export const taskList: Record<keyof TaskPayloads, Task> = {
   "design-draft": designDraftTask,
   "newsletter-draft": newsletterDraftTask,
   "dm-suggestion-warm": dmSuggestionWarmTask,
+  "format-suggest-brand": formatSuggestBrandTask,
   "newsletter-section-regenerate": newsletterSectionRegenerateTask,
   "newsletter-slots-sweep": newsletterSlotsSweepTask,
   "newsletter-send-sweep": newsletterSendSweepTask,

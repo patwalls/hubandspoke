@@ -14,6 +14,8 @@
 
 // Pure and client-safe; the DB read is ./load-past-posts.ts.
 
+import { clipText, wellFormed } from "@/lib/text/clip";
+
 export const PAST_POSTS_LIMIT = 12;
 /** Fewer than this and there is nothing to learn a voice from. */
 export const PAST_POSTS_MIN = 3;
@@ -42,7 +44,7 @@ export interface PastPost {
 }
 
 function clean(s: string | null): string | null {
-  const t = (s ?? "").trim();
+  const t = wellFormed(s ?? "").trim();
   return t ? t : null;
 }
 
@@ -66,7 +68,7 @@ export function pickPastPosts(
     posts.push({
       id: c.id,
       title,
-      caption: caption && caption.length > CAPTION_CHARS ? `${caption.slice(0, CAPTION_CHARS).trimEnd()}…` : caption,
+      caption: caption ? clipText(caption, CAPTION_CHARS) : caption,
       views: c.views ?? 0,
       postType: c.postType,
       own: !!own && c.format === own,

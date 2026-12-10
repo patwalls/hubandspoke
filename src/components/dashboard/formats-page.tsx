@@ -26,6 +26,7 @@ import { pendingEditorRules } from "@/lib/format-skill";
 import { trackUsage } from "@/lib/usage/track";
 import { rememberFormatRun } from "@/lib/formats/format-run";
 import { unformattedContentHref, unformattedLine } from "@/lib/formats/unformatted";
+import { FormatSuggestionsDialog } from "./format-suggestions-dialog";
 import { formatSetupChips, skillPreview } from "@/lib/formats/format-setup";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -100,6 +101,8 @@ export function FormatsPageContent({ brand }: { brand: string }) {
   // format, linking to the Content list filtered to them (posts-find-their-
   // format M1). Nothing when the brand has no formats or nothing is missing.
   const [unformatted, setUnformatted] = useState<string | null>(null);
+  const [unformattedTick, setUnformattedTick] = useState(0);
+  const [suggestOpen, setSuggestOpen] = useState(false);
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/formats/unformatted?brand=${encodeURIComponent(brand)}`)
@@ -114,7 +117,7 @@ export function FormatsPageContent({ brand }: { brand: string }) {
     return () => {
       cancelled = true;
     };
-  }, [brand]);
+  }, [brand, unformattedTick]);
 
 
   useEffect(() => {
@@ -307,6 +310,30 @@ export function FormatsPageContent({ brand }: { brand: string }) {
           >
             {unformatted} →
           </Link>
+        )}
+        {unformatted && canEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              trackUsage("formats:suggest:open", brand);
+              setSuggestOpen(true);
+            }}
+            className="text-xs font-medium text-foreground hover:underline"
+            data-testid="formats-suggest-open"
+          >
+            Suggest formats
+          </button>
+        )}
+        {canEdit && (
+          <FormatSuggestionsDialog
+            brand={brand}
+            open={suggestOpen}
+            onOpenChange={setSuggestOpen}
+            onApplied={() => {
+              setUnformattedTick((t) => t + 1);
+              fetchFormats();
+            }}
+          />
         )}
       </div>
 
