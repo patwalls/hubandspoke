@@ -465,6 +465,7 @@ export function ContentReport({ brand }: { brand: string }) {
         provenOnly={provenOnly}
         accounts={accounts}
         formats={data?.formats ?? []}
+        offerNoFormat
         onStartDateChange={(v) => filters.set("startDate", v)}
         onEndDateChange={(v) => filters.set("endDate", v)}
         onDateRangeChange={(s, e) => filters.setMany({ startDate: s, endDate: e })}

@@ -100,3 +100,18 @@ export function parseChannelFilter(
   }
   return channels.length ? { mode: f.mode, channels } : null;
 }
+
+/** The Format filter's "no format" option — the same label the dashboard's
+ *  per-format table uses for its blank row. A post's `format` is a free
+ *  text name, so this sentinel stands for SQL NULL, never a real name. */
+export const NO_FORMAT = "(No Format)";
+
+/** Split a Format filter into real format names and whether it asks for
+ *  posts with no format. `none` keeps the filter's mode: in include mode
+ *  it means "also posts with no format", in exclude mode "not those". */
+export function splitFormatFilter(f: MultiFilter): { names: string[]; none: boolean } {
+  return {
+    names: f.items.filter((v) => v !== NO_FORMAT),
+    none: f.items.includes(NO_FORMAT),
+  };
+}

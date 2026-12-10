@@ -29,6 +29,7 @@ import {
   parseMultiFilter,
   serializeMultiFilter,
   type MultiFilter,
+  NO_FORMAT,
 } from "@/lib/multi-filter";
 
 export interface FilterAccount {
@@ -85,6 +86,9 @@ interface FilterPillsProps {
    *  dropdown; post types are a static canonical set. */
   accounts: FilterAccount[];
   formats: string[];
+  /** Offer "No format" in the Format picker (posts nobody gave a format).
+   *  Only where the report SQL reads it — reportFilterConditions. */
+  offerNoFormat?: boolean;
   /** Hide the Daily/Weekly interval pill. Pages that don't render a time
    *  series (e.g. /content is a flat table) have no use for it. */
   showViewType?: boolean;
@@ -777,6 +781,7 @@ export function FilterPills({
   selectedOrigin,
   accounts,
   formats,
+  offerNoFormat = false,
   showViewType = true,
   onStartDateChange,
   onEndDateChange,
@@ -828,6 +833,7 @@ export function FilterPills({
     meta: o.postType ? POST_TYPE_SHORT_LABEL[o.postType] : undefined,
   }));
   const formatOptions: MultiOption[] = formats.map((f) => ({ value: f, label: f }));
+  if (offerNoFormat && formats.length) formatOptions.push({ value: NO_FORMAT, label: "No format" });
   const sourceOptions: MultiOption[] = SOURCES.filter((o) => o.value !== "all");
 
   // Apply a change to one scope filter, re-scoping the pills after it

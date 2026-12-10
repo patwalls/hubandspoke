@@ -7,6 +7,7 @@ import {
   parseAccountFilter,
   parseChannelFilter,
   parseMultiFilter,
+  splitFormatFilter,
   type MultiFilter,
 } from "@/lib/multi-filter";
 import { getPresignedGetUrl } from "@/lib/s3";
@@ -529,6 +530,21 @@ function multiFilterSql(col: Column, f: MultiFilter): SQL {
     : or(isNull(col), notInArray(col, f.items))!;
 }
 
+/** The Format filter, where NO_FORMAT stands for posts with no format
+ *  (a plain IN would match the literal "(No Format)" and find nothing). */
+function formatFilterSql(f: MultiFilter): SQL {
+  const col = productionItems.format;
+  const { names, none } = splitFormatFilter(f);
+  if (f.mode === "include") {
+    const conds: SQL[] = [];
+    if (names.length) conds.push(inArray(col, names));
+    if (none) conds.push(isNull(col));
+    return or(...conds)!;
+  }
+  const keep = names.length ? or(isNull(col), notInArray(col, names))! : sql`true`;
+  return none ? and(keep, isNotNull(col))! : keep;
+}
+
 /** Include: any of `conds`. Exclude: none of them (NULL-safe). */
 function anyOrNoneSql(mode: MultiFilter["mode"], conds: SQL[]): SQL {
   const any = or(...conds)!;
@@ -556,7 +572,7 @@ export function reportFilterConditions(f: {
   const postTypes = parseMultiFilter(f.postType);
   if (postTypes) out.push(multiFilterSql(productionItems.postType, postTypes));
   const formatNames = parseMultiFilter(f.format);
-  if (formatNames) out.push(multiFilterSql(productionItems.format, formatNames));
+  if (formatNames) out.push(formatFilterSql(formatNames));
   const channels = parseChannelFilter(f.channels);
   if (channels) {
     out.push(
