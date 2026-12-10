@@ -149,6 +149,8 @@ const MARKS: ReadonlyArray<[match: string, feature: FeatureKey]> = [
   ["formats:open-queue-tab", "formats"],
   ["formats:open-queue:", "formats"],
   ["formats:skill:from-posts", "formats"],
+  // Suggested formats in bulk (posts-find-their-format M3).
+  ["formats:suggest:", "formats"],
 ];
 
 // Marks fired because something was SHOWN, not because the person acted.

@@ -51,6 +51,12 @@ describe("pickPastPosts", () => {
 });
 
 describe("pastPostsBrief", () => {
+  it("trims a long caption of bold letters without leaving half a character (the AI request would be invalid JSON)", () => {
+    const bold = "𝐖".repeat(800);
+    const [p] = pickPastPosts([c({ id: "b", contentBody: bold })], null);
+    expect(p.caption).toBe(`${"𝐖".repeat(700)}…`);
+  });
+
   it("numbers the posts with views and their words", () => {
     const text = pastPostsBrief(
       pickPastPosts([c({ id: "a", title: "T", contentBody: "Caption here", views: 12_345, format: "F" })], "F"),

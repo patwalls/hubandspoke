@@ -15,11 +15,15 @@
  * format is never suggested). Nothing is ever set without a click.
  */
 
-export type FormatSuggestionReason = "copy" | "usual";
+/** "ai": a stored pick from the bulk "Suggest formats" sort
+ *  (`@/lib/formats/bulk-suggest`), shown when neither rule fires. */
+export type FormatSuggestionReason = "copy" | "usual" | "ai";
 
 export interface FormatSuggestion {
   name: string;
   reason: FormatSuggestionReason;
+  /** The model's one-line reason, for "ai". */
+  why?: string | null;
 }
 
 /** How many agreeing recent posts make a format the account's "usual". */
