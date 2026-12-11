@@ -73,6 +73,12 @@ export interface ClipEditorSession {
     endSec: number;
     targetFormat: string | null;
     acceptedProductionItemId: string | null;
+    /** The idea's short AI title (hooks-learn M3), when its format retitles.
+     *  With it, the inspector offers "Other titles" (titles-learn M3). */
+    onScreenTitle?: string | null;
+    /** Other titles written for this section; null = none yet (older idea:
+     *  the editor can ask for them, POST editor/titles). */
+    titleOptions?: string[] | null;
   };
   brand: string;
   /** The target format's saved look (what new edits start from), if any. */
@@ -144,6 +150,7 @@ export async function loadClipEditorSession(args: {
       status: clipIdeas.status,
       hook: clipIdeas.hook,
       onScreenTitle: clipIdeas.onScreenTitle,
+      titleOptions: clipIdeas.titleOptions,
       angle: clipIdeas.angle,
       rationale: clipIdeas.rationale,
       startSec: clipIdeas.startSec,
@@ -291,6 +298,8 @@ export async function loadClipEditorSession(args: {
       endSec,
       targetFormat: row.targetFormat,
       acceptedProductionItemId: row.acceptedProductionItemId,
+      onScreenTitle: row.onScreenTitle,
+      titleOptions: row.titleOptions ?? null,
     },
     brand,
     formatLook: await loadFormatLookInfo(brand, row.targetFormat),

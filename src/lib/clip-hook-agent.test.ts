@@ -201,6 +201,27 @@ describe("writeFormatHookForSection — wiring", () => {
     expect(plain.candidate.onScreenTitle).toBeNull();
   });
 
+  it("keeps up to 3 other titles with the title (titles-learn M3): tidied, no repeats, none without a title", async () => {
+    const { client, create } = makeClient([
+      {
+        ...ELIGIBLE_INPUT,
+        onScreenTitle: "Bubble's whole tech stack",
+        otherTitles: ["Bubble’s Whole Tech Stack!", "  The $0 stack behind Bubble ", "x".repeat(200), "Why Bubble skipped AWS", "The $0 stack behind Bubble", "One more"],
+      },
+      { ...ELIGIBLE_INPUT, onScreenTitle: "x".repeat(200), otherTitles: ["A fine title"] },
+    ]);
+    const { candidate } = await writeFormatHookForSection(baseArgs({ client, writeOnScreenTitle: true }));
+    const call = create.mock.calls[0][0] as { system: string; tools: Array<{ input_schema: { properties: Record<string, unknown> } }> };
+    expect(call.tools[0].input_schema.properties).toHaveProperty("otherTitles");
+    expect(call.system).toContain("otherTitles");
+    expect(candidate.otherTitles).toEqual(["The $0 stack behind Bubble", "Why Bubble skipped AWS", "One more"]);
+
+    // The title fell out, so there's nothing for the others to stand beside
+    // — the generator stores options only next to a title.
+    const second = await writeFormatHookForSection(baseArgs({ client, writeOnScreenTitle: true }));
+    expect(second.candidate.onScreenTitle).toBeNull();
+  });
+
   it("an overlong title never costs the hook", async () => {
     const { client } = makeClient([{ ...ELIGIBLE_INPUT, onScreenTitle: "x".repeat(200) }]);
     const { candidate } = await writeFormatHookForSection(baseArgs({ client, writeOnScreenTitle: true }));
@@ -361,8 +382,8 @@ describe("writeFormatHookForSection — wiring", () => {
     expect(candidate.reason).toMatch(/agent error/i);
   });
 
-  it("is attributed to the prompt version that learns from its own titles (hook-v8; v7 endings, v6 titles, v5 real outcomes)", () => {
-    expect(HOOK_PROMPT_VERSION).toBe(8);
-    expect(HOOK_GENERATED_BY).toMatch(/:hook-v8$/);
+  it("is attributed to the prompt version that writes other titles (hook-v9; v8 own titles, v7 endings, v6 titles, v5 real outcomes)", () => {
+    expect(HOOK_PROMPT_VERSION).toBe(9);
+    expect(HOOK_GENERATED_BY).toMatch(/:hook-v9$/);
   });
 });

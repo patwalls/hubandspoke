@@ -102,6 +102,26 @@ export function cleanOnScreenTitle(raw: unknown): string | null {
   return t;
 }
 
+/** How many other titles the clip editor offers (titles-learn M3). */
+export const TITLE_OPTIONS = 3;
+
+/** The writer's other titles, tidied: each a clean on-screen title, none a
+ *  repeat of the main title or of each other, at most `TITLE_OPTIONS`.
+ *  Null when none survive. */
+export function cleanTitleOptions(raw: unknown, mainTitle: string | null): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set(mainTitle ? [hookKey(mainTitle)] : []);
+  const out: string[] = [];
+  for (const r of raw) {
+    const t = cleanOnScreenTitle(r);
+    if (!t || seen.has(hookKey(t))) continue;
+    seen.add(hookKey(t));
+    out.push(t);
+    if (out.length === TITLE_OPTIONS) break;
+  }
+  return out.length ? out : null;
+}
+
 /** The writer's ask when this format's editors retitle (hooks-learn M3).
  *  With "AI title → shipped" pairs above (titles-learn M1) it also says to
  *  write like the titles that shipped, not like the AI's own titles. */
@@ -109,6 +129,7 @@ export function onScreenTitleBlock(pairs: HookRewrite[] = []): string {
   const learned = pairs.some((p) => p.kind === "title");
   return [
     `ON-SCREEN TITLE — this format's editors hide the long hook and put a short title on screen instead (see the pairs above). Also return \`onScreenTitle\`: 3–8 words, under ${MAX_TITLE_CHARS} characters, the topic of THIS section the way those editors title it (e.g. "Why cold email still works"). No emoji, no trailing colon. The \`hook\` stays the full narrator line.`,
+    `Also return \`otherTitles\`: ${TITLE_OPTIONS} more titles for the same section, same rules, each a different angle (the number or result, the problem, the payoff, a surprising detail) — the editor picks one if your first doesn't fit. Never the same title reworded.`,
     ...(learned
       ? [
           `The "AI title" pairs above are titles YOU wrote that the team changed before posting. Write the title the way the shipped ones read, not the way the AI ones did: copy their capitalization, their length, and the kind of title they are — if they lead with a concrete number or dollar figure from the section, name the stakes, or end with a payoff, do that with THIS section's own facts. Never invent a number the section doesn't say.`,

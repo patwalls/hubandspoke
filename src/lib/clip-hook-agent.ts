@@ -6,7 +6,7 @@ import {
   type TranscriptSegment,
   type TranscriptWord,
 } from "./clip-anchor-utils";
-import { cleanOnScreenTitle, hookRewritesBlock, onScreenTitleBlock, type HookRewrite } from "./clip-editor/hook-rewrites";
+import { cleanOnScreenTitle, cleanTitleOptions, hookRewritesBlock, onScreenTitleBlock, type HookRewrite } from "./clip-editor/hook-rewrites";
 import { trimHabitsBlock, type TrimSummary } from "./clip-editor/trim-habits";
 import { oddsPromptBlock, type FormatOdds } from "./clip-odds";
 
@@ -47,7 +47,13 @@ const MODEL = "claude-haiku-5-5";
 //   says to write like the shipped titles. Prompt otherwise = v7; clip-odds /
 //   clip-trim reads use generated_by ~ 'hook-v[5-8]'; docs/build/sql/title-slot.sql
 //   splits writers to compare v8 titles with v6/v7.
-export const HOOK_PROMPT_VERSION = 8;
+// v9 (2026-12-11): titles-learn M3 — with the on-screen title the writer also
+//   returns `otherTitles` (3 more titles for the same section, different
+//   angles), stored on clip_ideas.title_options and offered in the clip
+//   editor. Prompt otherwise = v8; clip-odds / clip-trim reads use
+//   generated_by ~ 'hook-v[5-9]', and title-slot.sql reads v8 and v9 together
+//   for M1 (same title instructions).
+export const HOOK_PROMPT_VERSION = 9;
 export const HOOK_GENERATED_BY = `${MODEL}:hook-v${HOOK_PROMPT_VERSION}`;
 
 const DEFAULT_FORMAT_BLOCK = `FORMAT — narrator-overlay hook, 30–60s vertical Reel.
@@ -136,6 +142,11 @@ const tools = (
       type: "string",
       description: "Short on-screen title (3–8 words) — see ON-SCREEN TITLE.",
     };
+    props.otherTitles = {
+      type: "array",
+      items: { type: "string" },
+      description: "3 more on-screen titles for this section, each a different angle — see ON-SCREEN TITLE.",
+    };
   }
   if (extrasSchema && Object.keys(extrasSchema).length > 0) {
     props.extras = {
@@ -177,6 +188,9 @@ export interface HookCandidate {
   extras: Record<string, unknown> | null;
   /** Short on-screen title (hooks-learn M3); only when asked for. */
   onScreenTitle?: string | null;
+  /** Other titles for the clip editor to offer (titles-learn M3); only with
+   *  `onScreenTitle`. */
+  otherTitles?: string[] | null;
   /** True when the writer gave up (validation failed twice / no tool call)
    *  rather than judging the section. Recorded on `clip_idea_runs` so the
    *  drought watch only alerts on broken runs, not honest "no fit"s. */
@@ -496,6 +510,7 @@ function validate(
     // A missing or overlong title never fails the hook — the clip just
     // starts with the hook, as before.
     onScreenTitle: args.writeOnScreenTitle ? cleanOnScreenTitle(r.onScreenTitle) : null,
+    otherTitles: args.writeOnScreenTitle ? cleanTitleOptions(r.otherTitles, cleanOnScreenTitle(r.onScreenTitle)) : null,
   };
 }
 

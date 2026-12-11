@@ -979,7 +979,18 @@ function EditorWorkspace({
           </div>
         )}
 
-        <Inspector doc={doc} framing={framing} disabled={locked} brand={brand} className={tab !== "clip" ? "hidden" : undefined} />
+        <Inspector
+          doc={doc}
+          framing={framing}
+          disabled={locked}
+          brand={brand}
+          className={tab !== "clip" ? "hidden" : undefined}
+          titles={
+            session.clipIdea.onScreenTitle?.trim()
+              ? { clipIdeaId: session.clipIdea.id, aiTitle: session.clipIdea.onScreenTitle.trim(), stored: session.clipIdea.titleOptions ?? null }
+              : null
+          }
+        />
 
         {session.post && (
           <div className={cn("mx-auto h-full min-h-0 w-full min-w-0 max-w-4xl", tab !== "post" && "hidden")}>
