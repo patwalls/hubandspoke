@@ -11,6 +11,7 @@ import {
   isMentionOnly,
 } from "@/lib/comments/extract-mentions";
 import { formatTimecode, parseAtSeconds } from "@/lib/comments/timecode";
+import { queueCommentTitleCheck } from "@/lib/services/clip-editor/title-requests";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -138,6 +139,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
         atSeconds,
       })
       .returning();
+
+    // A reviewer asking for a new clip title becomes "Use this title" for
+    // the editor (titles-learn M2). Clips only; never blocks the comment.
+    void queueCommentTitleCheck(inserted.id, id);
 
     const [user] = await db
       .select()

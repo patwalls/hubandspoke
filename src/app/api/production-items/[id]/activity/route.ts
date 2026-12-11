@@ -51,6 +51,10 @@ function shapeComment(
     resolvedByName,
     // Closed by a clip editor re-render rather than by hand (review-notes M4).
     resolvedByRender: !!comment.resolvedByRenderId,
+    // The new clip title this comment asks for, and whether the editor
+    // already put it in (titles-learn M2 — "Use this title").
+    requestedTitle: comment.requestedTitle,
+    titleUsedAt: comment.titleUsedAt ? comment.titleUsedAt.toISOString() : null,
     isMine: !!currentUserId && comment.userId === currentUserId,
   };
 }

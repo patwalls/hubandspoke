@@ -47,6 +47,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-use-requested-title",
+    shippedAt: "2026-12-11T13:56:47Z",
+    kind: "feature",
+    title: "Use a title someone asked for in one click",
+    body: "When a comment on a clip asks for a new title (\"Could we update the title to this: …\"), the title now shows under the comment with a Use this title button. Click it to put the title on the clip and open the editor, then export.",
+    href: "/[brand]/production",
+    screen: "/[brand]/content/[id]",
+    audience: {
+      flag: "clipEditor",
+      usersOf: ["/[brand]/content/[id]"],
+    },
+  },
+  {
     id: "2026-12-10-brand-setup-grid",
     shippedAt: "2026-12-11T01:29:48Z",
     kind: "feature",

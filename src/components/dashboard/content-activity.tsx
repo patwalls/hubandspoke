@@ -84,6 +84,10 @@ const CommentEditor = dynamic(
 );
 import { statusClassWithPalette } from "@/lib/badge-colors";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { useFeatureFlags } from "@/components/clip-editor/use-feature-flags";
+import { useCanEditBrand } from "@/components/brand-access";
+import { requestOpenClipEditor } from "@/components/clip-editor/open-editor-event";
 import {
   COMMENT_LINK_LANDED_MARK,
   COMMENT_LINK_MISSING_MARK,
@@ -171,6 +175,11 @@ interface CommentItem {
   resolvedByName?: string | null;
   /** Closed by a clip editor re-render, not by hand. */
   resolvedByRender?: boolean;
+  /** The new clip title this comment asks for (titles-learn M2), read on the
+   *  worker; absent until read, null when it asks for none. */
+  requestedTitle?: string | null;
+  /** The editor put that title into the clip ("Use this title"). */
+  titleUsedAt?: string | null;
   isMine: boolean;
 }
 
@@ -1213,6 +1222,7 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
           key={item.id}
           comment={item}
           brand={brand}
+          contentId={contentId}
           landed={landedId === item.id}
           arrived={arrivedId === item.id}
           onReply={replyTo}
@@ -1388,6 +1398,8 @@ export function ContentActivity({ contentId, brand, refreshKey = 0, statusPalett
 interface CommentRowProps {
   comment: CommentItem;
   brand: string;
+  /** The post — "Use this title" opens its clip editor. */
+  contentId: string;
   editingId: string | null;
   editDraft: string;
   setEditDraft: (v: string) => void;
@@ -1407,6 +1419,7 @@ interface CommentRowProps {
 function CommentRow({
   comment: c,
   brand,
+  contentId,
   landed = false,
   arrived = false,
   onReply,
@@ -1569,7 +1582,72 @@ function CommentRow({
             <CommentBody body={c.body} />
           </div>
         )}
+        {c.requestedTitle && editingId !== c.id && (
+          <RequestedTitleLine comment={c} brand={brand} contentId={contentId} />
+        )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Under a comment that asks for a new clip title (titles-learn M2): the
+ * title it asks for and, for whoever edits clips, "Use this title" — saves
+ * it into the clip's edit where its title is, then opens the editor to
+ * re-export. Everyone else sees nothing extra; the comment says it.
+ */
+function RequestedTitleLine({ comment: c, brand, contentId }: { comment: CommentItem; brand: string; contentId: string }) {
+  const flags = useFeatureFlags();
+  const canEditBrand = useCanEditBrand(brand);
+  const [usedAt, setUsedAt] = useState<string | null>(c.titleUsedAt ?? null);
+  const [busy, setBusy] = useState(false);
+  if (!flags?.clipEditor || !canEditBrand || !c.requestedTitle) return null;
+
+  const use = async () => {
+    setBusy(true);
+    trackUsage("content:use-title:click", brand);
+    try {
+      const res = await fetch(`/api/comments/${c.id}/use-title`, { method: "POST" });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error("Couldn't use this title", { description: json.error ?? `HTTP ${res.status}` });
+        return;
+      }
+      setUsedAt(new Date().toISOString());
+      toast.success("Title is in the clip — export to post it");
+      requestOpenClipEditor(contentId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="requested-title"
+      className="mt-1.5 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-2 py-1.5 text-xs"
+    >
+      <span className="text-muted-foreground">New title:</span>
+      <span className="min-w-0 font-medium text-foreground">{c.requestedTitle}</span>
+      {usedAt ? (
+        <span className="ml-auto inline-flex items-center gap-1 text-emerald-700" data-testid="requested-title-used">
+          <CheckIcon className="size-3" />
+          In the clip
+          <button
+            type="button"
+            onClick={() => {
+              trackUsage("content:use-title:reopen", brand);
+              requestOpenClipEditor(contentId);
+            }}
+            className="ml-1 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Open editor
+          </button>
+        </span>
+      ) : (
+        <Button type="button" size="sm" variant="outline" className="ml-auto h-6 px-2 text-xs" disabled={busy} onClick={() => void use()}>
+          {busy ? "Saving…" : "Use this title"}
+        </Button>
+      )}
     </div>
   );
 }

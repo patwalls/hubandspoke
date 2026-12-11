@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/auth-guards";
 import { commentExcerpt, htmlToPlainText, sanitizeCommentHtml } from "@/lib/comments/sanitize";
 import { extractMentionUserIds } from "@/lib/comments/extract-mentions";
 import { enqueueNotification } from "@/lib/services/notifications";
+import { queueCommentTitleCheck } from "@/lib/services/clip-editor/title-requests";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -70,6 +71,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!updated) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
+    void queueCommentTitleCheck(updated.id, updated.contentItemId, { edited: true });
 
     const [user] = await db
       .select()
