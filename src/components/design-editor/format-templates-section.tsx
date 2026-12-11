@@ -424,17 +424,21 @@ function HookRewritesLine({ summary, brand }: { summary: HookRewriteSummary; bra
     localStorage.setItem(HOOK_REWRITES_OPEN_KEY, next ? "1" : "0");
     if (next) trackUsage("formats:hook-rewrites", brand);
   };
+  // Most of these clips started with the idea's short AI title (titles-learn
+  // M1): the count and pairs are about titles, so say so.
+  const titles = summary.titled * 2 >= summary.clips;
+  const aiWords = titles ? "title" : "hook";
   return (
     <div className="text-[11px] text-muted-foreground" data-testid="hook-rewrites">
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        title={`From the last ${summary.clips} edited clips: how often the words on screen differ from the AI hook. Tidying emoji, case or punctuation doesn't count. New clip ideas learn from these.`}
+        title={`From the last ${summary.clips} edited clips: how often the words on screen differ from the AI ${aiWords}. Tidying emoji, case or punctuation doesn't count. New clip ideas learn from these.`}
         className="inline-flex max-w-full items-center gap-1 text-left hover:text-foreground"
       >
         <span className="truncate">
-          Editors rewrite the AI hook on <span className="text-foreground">{summary.rewritten} of {summary.clips} clips</span>
+          Editors {titles ? "change" : "rewrite"} the AI {aiWords} on <span className="text-foreground">{summary.rewritten} of {summary.clips} clips</span>
         </span>
         <span aria-hidden>{open ? "▾" : "›"}</span>
       </button>

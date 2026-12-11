@@ -95,3 +95,48 @@ test("a format whose editors retitle says new clips start with a short title", a
     await sql.end();
   }
 });
+
+// titles-learn M1: when the clips started with the idea's own short AI title,
+// the line counts changed TITLES (a kept title is not a rewrite) and the pairs
+// show the AI's title → the title that shipped.
+test("clips that started with an AI title count changed titles, not the long hook", async ({ page }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const name = `E2E AI Titles ${Date.now()}`;
+    const [format] = await sql`
+      INSERT INTO formats (name, brand, instructions, is_clippable_format) VALUES (${name}, 'starter-story', 'plain', true) RETURNING id`;
+    const [pillar] = await sql`
+      INSERT INTO production_items (title, brand, status) VALUES (${`${name} pillar`}, 'starter-story', 'Published') RETURNING id`;
+    const hooks = [
+      "Finishing one fossil can cost millions. Here's who gets paid before it ever sells.",
+      "He walked the same ground for twenty five years before the first real find.",
+      "Most people never ask their AI tool why its emails are bad.",
+    ];
+    const aiTitles = ["What it costs to sell a fossil", "The hike that started a fossil business", "Ask the AI why to fix it"];
+    const shipped = ["The Business of $4M Fossils, Explained", "The hike that started a fossil business", "Your AI Writes Bad Emails. Here's the Fix"];
+    for (let i = 0; i < 3; i++) {
+      const doc = structuredClone(createDefaultDoc({ startSec: 10 * i, endSec: 10 * i + 20, hook: hooks[i] }));
+      doc.layers.find((l): l is TextLayer => l.type === "text" && l.role === "hook")!.visible = false;
+      doc.layers.push(createTextLayer({ text: shipped[i], canvas: doc.canvas }));
+      const [idea] = await sql`
+        INSERT INTO clip_ideas (source_production_item_id, batch_id, start_sec, end_sec, hook, on_screen_title, angle, rationale, generated_by, target_format)
+        VALUES (${pillar.id}, gen_random_uuid(), ${10 * i}, ${10 * i + 20}, ${hooks[i]}, ${aiTitles[i]}, 'e2e', 'e2e', 'e2e', ${name}) RETURNING id`;
+      await sql`INSERT INTO clip_edits (clip_idea_id, doc, revision) VALUES (${idea.id}, ${sql.json(doc)}, 3)`;
+    }
+
+    await page.goto(`/starter-story/formats/${format.id}`);
+    await dismissWhatsNew(page);
+    const line = page.getByTestId("hook-rewrites");
+    await expect(line).toBeVisible({ timeout: 15000 });
+    await expect(line).toContainText("Editors change the AI title on 2 of 3 clips");
+    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT.replace(/\.png$/, "-default.png"), fullPage: true });
+    if ((await line.getByRole("button").getAttribute("aria-expanded")) !== "true") await line.getByRole("button").click();
+    await expect(line.getByRole("listitem")).toHaveCount(2);
+    await expect(line).toContainText("What it costs to sell a fossil");
+    await expect(line).toContainText("→ The Business of $4M Fossils, Explained");
+    await expect(line).not.toContainText("→ The hike that started a fossil business");
+    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, fullPage: true });
+  } finally {
+    await sql.end();
+  }
+});

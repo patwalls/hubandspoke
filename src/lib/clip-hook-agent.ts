@@ -41,7 +41,13 @@ const MODEL = "claude-haiku-5-5";
 //   On v5/v6 the opening cut fell (42% → 20% of edited clips) but the ending
 //   cut didn't (~60%). Prompt otherwise = v6; clip-odds / clip-trim reads use
 //   generated_by ~ 'hook-v[5-7]', clip-trim compares v7 endings with v5/v6.
-export const HOOK_PROMPT_VERSION = 7;
+// v8 (2026-12-11): titles-learn M1 — on retitling formats the pairs compare
+//   the idea's OWN on-screen title with the title that shipped ("AI title →
+//   Shipped title"; kept titles make no pair), and the ON-SCREEN TITLE block
+//   says to write like the shipped titles. Prompt otherwise = v7; clip-odds /
+//   clip-trim reads use generated_by ~ 'hook-v[5-8]'; docs/build/sql/title-slot.sql
+//   splits writers to compare v8 titles with v6/v7.
+export const HOOK_PROMPT_VERSION = 8;
 export const HOOK_GENERATED_BY = `${MODEL}:hook-v${HOOK_PROMPT_VERSION}`;
 
 const DEFAULT_FORMAT_BLOCK = `FORMAT — narrator-overlay hook, 30–60s vertical Reel.
@@ -529,7 +535,7 @@ ${DEFAULT_FORMAT_BLOCK}`;
     refLib.block,
     ...(outcomesBlock ? ["", outcomesBlock] : []),
     ...(rewritesBlock ? ["", rewritesBlock] : []),
-    ...(args.writeOnScreenTitle ? ["", onScreenTitleBlock()] : []),
+    ...(args.writeOnScreenTitle ? ["", onScreenTitleBlock(args.editorRewrites ?? [])] : []),
     ...(trimsBlock ? ["", trimsBlock] : []),
   ].join("\n");
 
