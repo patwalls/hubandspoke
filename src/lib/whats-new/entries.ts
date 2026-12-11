@@ -47,6 +47,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-10-brand-setup-grid",
+    shippedAt: "2026-12-11T01:29:48Z",
+    kind: "feature",
+    title: "See every brand's setup on one page",
+    body: "Pick All, then Accounts. Each brand gets one row showing how many accounts, brand assets and formats it has, and which accounts are failing to sync. Click any number to go to that section. Setting up a new brand? On its Brand assets page, Copy from\u2026 copies another brand's watermark files over.",
+    href: "/all/accounts",
+    screen: "/[brand]/accounts",
+    audience: {
+      usersOf: ["/[brand]/accounts", "/[brand]/accounts/brand-assets", "/[brand]/formats"],
+    },
+  },
+  {
     id: "2026-12-10-suggest-formats",
     shippedAt: "2026-12-10T15:49:31Z",
     kind: "feature",

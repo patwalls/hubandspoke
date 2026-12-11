@@ -41,6 +41,7 @@ import { createDefaultDoc, type ClipEditDoc } from "@/lib/clip-editor/doc";
 import { DESIGN_DOC_VERSION, type DesignDoc } from "@/lib/design-editor/doc";
 import {
   accounts,
+  brandWatermarks,
   apiKeys,
   apiRequests,
   brands,
@@ -75,6 +76,7 @@ type CleanupTable =
   | "formatTriggerSources"
   | "clipIdeas"
   | "accounts"
+  | "brandWatermarks"
   | "productionItemMedia"
   | "contentDrafts"
   | "apiKeys"
@@ -108,6 +110,8 @@ afterEach(async () => {
         await db.delete(clipIdeas).where(eq(clipIdeas.id, row.id));
       } else if (row.table === "accounts") {
         await db.delete(accounts).where(eq(accounts.id, row.id));
+      } else if (row.table === "brandWatermarks") {
+        await db.delete(brandWatermarks).where(eq(brandWatermarks.id, row.id));
       } else if (row.table === "productionItemMedia") {
         await db
           .delete(productionItemMedia)
@@ -256,6 +260,8 @@ export interface CreateTestAccountOptions {
   /** Set to simulate an account deleted from the brand's account list. */
   deletedAt?: Date | null;
   typefullySocialSetId?: number | null;
+  lastRefreshError?: string | null;
+  lastContentSyncError?: string | null;
 }
 
 /**
@@ -289,10 +295,43 @@ export async function createTestAccount(
       typefullySocialSetId: opts.typefullySocialSetId ?? null,
       isActive: opts.isActive ?? true,
       deletedAt: opts.deletedAt ?? null,
+      lastRefreshError: opts.lastRefreshError ?? null,
+      lastContentSyncError: opts.lastContentSyncError ?? null,
     })
     .returning();
   trackCleanup("accounts", row.id);
   return row;
+}
+
+/** A Brand assets watermark row (no S3 object is made). Auto-cleaned. */
+export async function createTestWatermark(opts: {
+  brand?: string;
+  fileName?: string;
+  s3Key?: string;
+  sizeBytes?: number | null;
+} = {}): Promise<typeof brandWatermarks.$inferSelect> {
+  const [brand] = await db
+    .select({ id: brands.id })
+    .from(brands)
+    .where(eq(brands.slug, opts.brand ?? "starter-story"))
+    .limit(1);
+  if (!brand) throw new Error(`No brand '${opts.brand}' in DB — seed brands first`);
+  const [row] = await db
+    .insert(brandWatermarks)
+    .values({
+      brandId: brand.id,
+      fileName: opts.fileName ?? `vitest-${randomSuffix()}.zip`,
+      s3Key: opts.s3Key ?? `vitest/brand-watermarks/${randomSuffix()}.zip`,
+      sizeBytes: opts.sizeBytes ?? 1234,
+    })
+    .returning();
+  trackCleanup("brandWatermarks", row.id);
+  return row;
+}
+
+/** Register a row this test made some other way (e.g. by the code under test) for cleanup. */
+export function cleanupWatermarkLater(id: string): void {
+  trackCleanup("brandWatermarks", id);
 }
 
 export interface CreateTestMediaOptions {

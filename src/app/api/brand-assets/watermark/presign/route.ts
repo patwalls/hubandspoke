@@ -1,12 +1,10 @@
-import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireBrandEdit } from "@/lib/auth-guards";
 import { fetchBrandBySlug } from "@/lib/db/brands";
 import { getPresignedPutUrl } from "@/lib/s3";
+import { watermarkKeyFor } from "@/lib/brand-setup/copy-assets";
 
 const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
-const PREFIX = (process.env.HUBANDSPOKE_S3_PREFIX || "hubandspoke/uploads")
-  .replace(/\/+$/, "");
 
 const ALLOWED_RE =
   /^(application\/(zip|x-zip-compressed|octet-stream)|image\/(png|jpe?g|gif|webp|svg\+xml))$/;
@@ -52,12 +50,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unknown brand" }, { status: 400 });
   }
 
-  const safe = fileName
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80) || "watermarks.zip";
-  const key = `${PREFIX}/brand-watermarks/${brand.slug}/${randomUUID()}-${safe}`;
+  const key = watermarkKeyFor(brand.slug, fileName);
 
   try {
     const uploadUrl = await getPresignedPutUrl(key, contentType, fileSize);

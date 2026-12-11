@@ -485,9 +485,10 @@ export function SectionTabs({
   const currentBrand = getBrandFromPath(pathname, brands, defaultBrand);
   const readyCount = useReadyCount(currentBrand);
 
-  // The /all view aggregates data across brands; Formats and Accounts are
-  // brand-scoped configuration (format library, account goals/boundaries)
-  // and have no coherent cross-brand version, so they're hidden there.
+  // The /all view aggregates data across brands; Formats are brand-scoped
+  // configuration with no cross-brand version, so they're hidden there.
+  // Accounts on /all is the Brand setup grid (brand-setup M2): every brand's
+  // setup gaps and sync health on one screen.
   const tabs =
     currentBrand === "all"
       ? [
@@ -495,6 +496,7 @@ export function SectionTabs({
           { href: `/all/content`, label: "Content" },
           { href: `/all/production`, label: "In Production" },
           { href: `/all/queue`, label: "Queue" },
+          { href: `/all/accounts`, label: "Accounts" },
         ]
       : [
           { href: `/${currentBrand}`, label: "Dashboard" },
