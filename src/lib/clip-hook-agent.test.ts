@@ -361,8 +361,8 @@ describe("writeFormatHookForSection — wiring", () => {
     expect(candidate.reason).toMatch(/agent error/i);
   });
 
-  it("is attributed to the prompt version that quotes editors' endings (hook-v7; v6 titles, v5 real outcomes)", () => {
-    expect(HOOK_PROMPT_VERSION).toBe(7);
-    expect(HOOK_GENERATED_BY).toMatch(/:hook-v7$/);
+  it("is attributed to the prompt version that learns from its own titles (hook-v8; v7 endings, v6 titles, v5 real outcomes)", () => {
+    expect(HOOK_PROMPT_VERSION).toBe(8);
+    expect(HOOK_GENERATED_BY).toMatch(/:hook-v8$/);
   });
 });

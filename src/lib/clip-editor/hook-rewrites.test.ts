@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyLook, createDefaultDoc, createTextElement, createTextLayer, lookFromDoc, type ClipEditDoc, type TextLayer } from "./doc";
-import { cleanOnScreenTitle, collectHookRewrites, hookKey, hookRewrite, hookRewritesBlock, isRetitle, shippedHookLine, startInTitleSlot, startingHookText, startsWithTitle, summarizeHookRewrites } from "./hook-rewrites";
+import { cleanOnScreenTitle, collectHookRewrites, hookKey, hookRewrite, hookRewritesBlock, isRetitle, onScreenTitleBlock, shippedHookLine, startInTitleSlot, startingHookText, startsWithTitle, summarizeHookRewrites } from "./hook-rewrites";
 
 const AI = "Instead of building, he spent 60 to 70 percent of his week on the sales floor watching his team";
 const clip = (hook = AI): ClipEditDoc => structuredClone(createDefaultDoc({ startSec: 0, endSec: 30, hook }));
@@ -85,7 +85,7 @@ describe("summarizeHookRewrites (the format page's line, hooks-learn M2)", () =>
 
   it("counts only clips that started from an AI hook and show words; pairs are the writer's pairs", () => {
     const rows = [shipped("Line one"), shipped("Line one"), { aiHook: AI, doc: clip() }, hidden(), { aiHook: null, doc: clip() }];
-    expect(summarizeHookRewrites(rows)).toEqual({ clips: 3, rewritten: 2, pairs: [{ ai: AI, shipped: "Line one" }], retitled: 0, startsWithTitle: false });
+    expect(summarizeHookRewrites(rows)).toEqual({ clips: 3, rewritten: 2, pairs: [{ ai: AI, shipped: "Line one" }], retitled: 0, startsWithTitle: false, titled: 0 });
   });
 
   it("too few clips, or editors kept every AI hook → nothing to say", () => {
@@ -142,6 +142,58 @@ describe("retitling formats (hooks-learn M3)", () => {
     expect(cleanOnScreenTitle(undefined)).toBeNull();
     expect(cleanOnScreenTitle("")).toBeNull();
     expect(cleanOnScreenTitle(AI)).toBeNull();
+  });
+});
+
+describe("titles-learn M1: the writer learns from its OWN titles, not the long hook", () => {
+  const AI_TITLE = "The hike that started a fossil business";
+  // A title-slot clip as it opens since hooks-learn M4: hook hidden, the AI
+  // title in the editor's own (generic) layer.
+  const titled = (shipped: string) => {
+    const d = withOwnText(clip(), shipped);
+    hookOf(d).visible = false;
+    return { aiHook: AI, aiTitle: AI_TITLE, doc: d };
+  };
+
+  it("a kept AI title is NOT a rewrite (it used to count against the long hook)", () => {
+    const row = titled("The hike that started a fossil business.");
+    expect(hookRewrite(row.aiHook, row.doc)).not.toBeNull(); // the old comparison
+    expect(hookRewrite(row.aiHook, row.doc, row.aiTitle)).toBeNull();
+  });
+
+  it("a changed title pairs the AI's title with the shipped one, marked as a title", () => {
+    const row = titled("This $500 Hike Started a Fossil Business.");
+    expect(hookRewrite(row.aiHook, row.doc, row.aiTitle)).toEqual({
+      ai: AI_TITLE,
+      shipped: "This $500 Hike Started a Fossil Business.",
+      kind: "title",
+    });
+  });
+
+  it("clips without an AI title keep the hook comparison", () => {
+    const d = clip();
+    hookOf(d).text = "70% on the sales floor";
+    expect(hookRewrite(AI, d, null)).toEqual({ ai: AI, shipped: "70% on the sales floor" });
+    expect(hookRewrite(AI, d, "  ")).toEqual({ ai: AI, shipped: "70% on the sales floor" });
+  });
+
+  it("the format page counts changed titles and knows the clips started with titles", () => {
+    const s = summarizeHookRewrites([
+      titled("This $500 Hike Started a Fossil Business."),
+      titled("The hike that started a fossil business"),
+      titled("SOLD: $40 Million Dinosaur"),
+    ]);
+    expect(s).toMatchObject({ clips: 3, rewritten: 2, titled: 3, startsWithTitle: true });
+    expect(s?.pairs.every((p) => p.kind === "title")).toBe(true);
+  });
+
+  it("the prompt labels title pairs as titles, and the title ask says to write like the shipped ones only when there are some", () => {
+    const pairs = collectHookRewrites([titled("SOLD: $40 Million Dinosaur")]);
+    expect(hookRewritesBlock(pairs)).toContain(`- AI title: "${AI_TITLE}"\n  Shipped title: "SOLD: $40 Million Dinosaur"`);
+    expect(onScreenTitleBlock(pairs)).toContain("the way the shipped ones read");
+    expect(onScreenTitleBlock(pairs)).toContain("Never invent a number");
+    expect(onScreenTitleBlock([{ ai: AI, shipped: "x" }])).not.toContain("the way the shipped ones read");
+    expect(onScreenTitleBlock()).not.toContain("the way the shipped ones read");
   });
 });
 

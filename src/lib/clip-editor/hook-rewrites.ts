@@ -19,6 +19,17 @@ import { fitTextSizePct } from "./layout";
 export interface HookRewrite {
   ai: string;
   shipped: string;
+  /** "title": `ai` is the idea's short on-screen title (hook-v6+), not the
+   *  long narrator hook — the writer sees how its OWN title was changed. */
+  kind?: "title";
+}
+
+/** One edited clip as the learners read it: the idea's AI hook, its AI
+ *  on-screen title when it had one (titles-learn M1), the edited doc. */
+export interface HookRow {
+  aiHook: string | null;
+  aiTitle?: string | null;
+  doc: ClipEditDoc;
 }
 
 /** At most this many pairs go into one prompt. */
@@ -47,21 +58,31 @@ export function shippedHookLine(doc: ClipEditDoc): string | null {
   return own.length ? own.join(" / ") : null;
 }
 
-/** The pair this clip makes, or null when the editor kept the AI's words. */
-export function hookRewrite(aiHook: string | null, doc: ClipEditDoc): HookRewrite | null {
+/** The pair this clip makes, or null when the editor kept the AI's words.
+ *  When the idea came with a short on-screen title (titles-learn M1) the
+ *  clip started with THAT on screen, so the shipped words are compared with
+ *  the title: kept title = no pair, changed title = an (AI title → shipped)
+ *  pair. Before M1 every such clip read as "rewritten" against the long
+ *  hook, so the writer never saw which of its titles editors kept. */
+export function hookRewrite(aiHook: string | null, doc: ClipEditDoc, aiTitle?: string | null): HookRewrite | null {
   if (!aiHook || !aiHook.trim()) return null;
   const shipped = shippedHookLine(doc);
   if (!shipped) return null;
+  const title = aiTitle?.trim() ? oneLine(aiTitle) : null;
+  if (title) {
+    if (hookKey(shipped) === hookKey(title)) return null;
+    return { ai: title, shipped, kind: "title" };
+  }
   if (hookKey(shipped) === hookKey(aiHook)) return null;
   return { ai: oneLine(aiHook), shipped };
 }
 
 /** Pairs from clips newest first: one per distinct shipped line, capped. */
-export function collectHookRewrites(rows: Array<{ aiHook: string | null; doc: ClipEditDoc }>, max = MAX_REWRITES): HookRewrite[] {
+export function collectHookRewrites(rows: HookRow[], max = MAX_REWRITES): HookRewrite[] {
   const out: HookRewrite[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
-    const p = hookRewrite(r.aiHook, r.doc);
+    const p = hookRewrite(r.aiHook, r.doc, r.aiTitle);
     if (!p || seen.has(hookKey(p.shipped))) continue;
     seen.add(hookKey(p.shipped));
     out.push(p);
@@ -81,17 +102,27 @@ export function cleanOnScreenTitle(raw: unknown): string | null {
   return t;
 }
 
-/** The writer's ask when this format's editors retitle (hooks-learn M3). */
-export function onScreenTitleBlock(): string {
+/** The writer's ask when this format's editors retitle (hooks-learn M3).
+ *  With "AI title → shipped" pairs above (titles-learn M1) it also says to
+ *  write like the titles that shipped, not like the AI's own titles. */
+export function onScreenTitleBlock(pairs: HookRewrite[] = []): string {
+  const learned = pairs.some((p) => p.kind === "title");
   return [
     `ON-SCREEN TITLE — this format's editors hide the long hook and put a short title on screen instead (see the pairs above). Also return \`onScreenTitle\`: 3–8 words, under ${MAX_TITLE_CHARS} characters, the topic of THIS section the way those editors title it (e.g. "Why cold email still works"). No emoji, no trailing colon. The \`hook\` stays the full narrator line.`,
+    ...(learned
+      ? [
+          `The "AI title" pairs above are titles YOU wrote that the team changed before posting. Write the title the way the shipped ones read, not the way the AI ones did: copy their capitalization, their length, and the kind of title they are — if they lead with a concrete number or dollar figure from the section, name the stakes, or end with a payoff, do that with THIS section's own facts. Never invent a number the section doesn't say.`,
+        ]
+      : []),
   ].join("\n");
 }
 
 /** The hook writer's system-prompt block, or null with no pairs. */
 export function hookRewritesBlock(pairs: HookRewrite[]): string | null {
   if (pairs.length === 0) return null;
-  const lines = pairs.slice(0, MAX_REWRITES).map((p) => `- AI wrote: "${p.ai}"\n  Editor shipped: "${p.shipped}"`);
+  const lines = pairs
+    .slice(0, MAX_REWRITES)
+    .map((p) => (p.kind === "title" ? `- AI title: "${p.ai}"\n  Shipped title: "${p.shipped}"` : `- AI wrote: "${p.ai}"\n  Editor shipped: "${p.shipped}"`));
   return [
     `HOW EDITORS REWRITE THIS FORMAT'S HOOKS — recent clips where the editor replaced the AI's on-screen hook before posting (newest first):`,
     ``,
@@ -117,6 +148,10 @@ export interface HookRewriteSummary {
   /** Editors retitle most clips → new clip ideas also get a short on-screen
    *  title and the clip editor starts with it. See `startsWithTitle`. */
   startsWithTitle: boolean;
+  /** Of `clips`, how many started with the idea's short AI title
+   *  (titles-learn M1) — then `rewritten` counts changed titles, and the
+   *  format page says "title" instead of "hook". */
+  titled: number;
 }
 
 /** Below this many clips a share ("1 of 2") says nothing. */
@@ -138,7 +173,7 @@ export const RETITLE_SHARE = 0.5;
 
 /** Should new clip ideas of this format carry a short on-screen title? Needs
  *  enough clips to mean something, and most of them retitled. */
-export function startsWithTitle(rows: Array<{ aiHook: string | null; doc: ClipEditDoc }>): boolean {
+export function startsWithTitle(rows: HookRow[]): boolean {
   const counted = rows.filter((r) => r.aiHook?.trim() && shippedHookLine(r.doc) !== null);
   if (counted.length < MIN_SUMMARY_CLIPS) return false;
   return counted.filter((r) => isRetitle(r.doc)).length / counted.length >= RETITLE_SHARE;
@@ -189,11 +224,12 @@ export function startInTitleSlot(doc: ClipEditDoc, title: string | null | undefi
 }
 
 /** Null when there are too few clips or editors kept every AI hook. */
-export function summarizeHookRewrites(rows: Array<{ aiHook: string | null; doc: ClipEditDoc }>): HookRewriteSummary | null {
+export function summarizeHookRewrites(rows: HookRow[]): HookRewriteSummary | null {
   const counted = rows.filter((r) => r.aiHook?.trim() && shippedHookLine(r.doc) !== null);
   if (counted.length < MIN_SUMMARY_CLIPS) return null;
-  const rewritten = counted.filter((r) => hookRewrite(r.aiHook, r.doc) !== null).length;
+  const rewritten = counted.filter((r) => hookRewrite(r.aiHook, r.doc, r.aiTitle) !== null).length;
   if (rewritten === 0) return null;
   const retitled = counted.filter((r) => isRetitle(r.doc)).length;
-  return { clips: counted.length, rewritten, pairs: collectHookRewrites(counted), retitled, startsWithTitle: startsWithTitle(counted) };
+  const titled = counted.filter((r) => r.aiTitle?.trim()).length;
+  return { clips: counted.length, rewritten, pairs: collectHookRewrites(counted), retitled, startsWithTitle: startsWithTitle(counted), titled };
 }

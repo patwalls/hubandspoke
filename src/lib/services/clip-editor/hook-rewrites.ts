@@ -17,8 +17,8 @@
 import { and, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clipEdits, clipIdeas, productionItems } from "@/lib/db/schema";
-import { parseDoc, type ClipEditDoc } from "@/lib/clip-editor/doc";
-import { collectHookRewrites, startsWithTitle, summarizeHookRewrites, type HookRewrite, type HookRewriteSummary } from "@/lib/clip-editor/hook-rewrites";
+import { parseDoc } from "@/lib/clip-editor/doc";
+import { collectHookRewrites, startsWithTitle, summarizeHookRewrites, type HookRewrite, type HookRewriteSummary, type HookRow } from "@/lib/clip-editor/hook-rewrites";
 
 export const RECENT_CLIPS = 40;
 export const WINDOW_DAYS = 60;
@@ -29,10 +29,10 @@ interface LoadArgs {
   now?: Date;
 }
 
-async function loadRows(args: LoadArgs): Promise<Array<{ aiHook: string | null; doc: ClipEditDoc }>> {
+async function loadRows(args: LoadArgs): Promise<HookRow[]> {
   const since = new Date((args.now ?? new Date()).getTime() - WINDOW_DAYS * 86_400_000);
   const rows = await db
-    .select({ doc: clipEdits.doc, aiHook: clipIdeas.hook })
+    .select({ doc: clipEdits.doc, aiHook: clipIdeas.hook, aiTitle: clipIdeas.onScreenTitle })
     .from(clipEdits)
     .innerJoin(clipIdeas, eq(clipIdeas.id, clipEdits.clipIdeaId))
     .innerJoin(productionItems, eq(productionItems.id, clipIdeas.sourceProductionItemId))
@@ -41,7 +41,7 @@ async function loadRows(args: LoadArgs): Promise<Array<{ aiHook: string | null; 
     .limit(RECENT_CLIPS);
   return rows.flatMap((r) => {
     const parsed = parseDoc(r.doc);
-    return parsed.ok ? [{ aiHook: r.aiHook, doc: parsed.doc }] : [];
+    return parsed.ok ? [{ aiHook: r.aiHook, aiTitle: r.aiTitle, doc: parsed.doc }] : [];
   });
 }
 
