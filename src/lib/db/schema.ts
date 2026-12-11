@@ -763,6 +763,11 @@ export const clipIdeas = pgTable(
     // A new clip edit's hook layer starts with it; `hook` stays the full
     // narrator line. Null = start with `hook`.
     onScreenTitle: text("on_screen_title"),
+    // titles-learn M3 (2026-12-11): other titles for the same section, offered
+    // in the clip editor's "Other titles" (click one to put it on screen).
+    // Written in the same writer call as `on_screen_title` (hook-v9), or on
+    // demand when the editor asks for an older idea. Null = none yet.
+    titleOptions: jsonb("title_options").$type<string[]>(),
     angle: text("angle").notNull(),
     rationale: text("rationale").notNull(),
     // V6: the verbatim hook from the brand's REFERENCE LIBRARY whose

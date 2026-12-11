@@ -490,6 +490,7 @@ export async function generateClipIdeasForItem(
         endSec: candidate.endSec.toFixed(3),
         hook: candidate.hook ?? "",
         onScreenTitle: candidate.onScreenTitle ?? null,
+        titleOptions: candidate.onScreenTitle ? (candidate.otherTitles ?? null) : null,
         angle: candidate.angle ?? "",
         rationale: candidate.rationale ?? "",
         blueprintAnchorHook: candidate.blueprintAnchorHook,

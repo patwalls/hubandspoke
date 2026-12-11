@@ -47,6 +47,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-clip-other-titles",
+    shippedAt: "2026-12-11T14:20:08Z",
+    kind: "feature",
+    title: "Pick from other titles in the clip editor",
+    body: "On clips that open with a short title, the right-hand panel now lists Other titles: the AI's title plus 3 more written for the same part of the video. Click one to put it on screen, then export as usual.",
+    href: "/[brand]/queue",
+    screen: "/[brand]/queue",
+    audience: {
+      flag: "clipEditor",
+      usersOf: ["/[brand]/queue", "/[brand]/content/[id]"],
+    },
+  },
+  {
     id: "2026-12-11-use-requested-title",
     shippedAt: "2026-12-11T13:56:47Z",
     kind: "feature",

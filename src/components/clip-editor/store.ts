@@ -9,6 +9,7 @@
  * previous docs. There is no other way to mutate the doc — keep it that way
  * when adding features, and they inherit undo, autosave and dirty-tracking.
  */
+import { applyRequestedTitle } from "@/lib/clip-editor/requested-title";
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { AspectRatio, ClipEditDoc, Layer, MediaAsset, RemovalReason, Section } from "@/lib/clip-editor/doc";
@@ -264,6 +265,10 @@ export const commands = {
     <L extends Layer>(layerId: string, patch: (l: L) => L) =>
     (doc: ClipEditDoc) =>
       mapLayer(doc, layerId, patch),
+
+  /** Put a title where the clip's title is on screen (titles-learn M3:
+   *  "Other titles"). No single title on screen → unchanged. */
+  useTitle: (title: string) => (doc: ClipEditDoc) => applyRequestedTitle(doc, title) ?? doc,
 
   /** Append a layer (on top). */
   addLayer: (layer: Layer) => (doc: ClipEditDoc) => ({ ...doc, layers: [...doc.layers, layer] }),

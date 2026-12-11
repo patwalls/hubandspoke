@@ -19,10 +19,20 @@ import { fittedStyle } from "@/lib/clip-editor/scene";
 import { MAX_VIDEO_SCALE_PCT } from "@/lib/clip-editor/doc";
 import type { Framing } from "./framing";
 import { commands, useEditor } from "./store";
+import { OtherTitles } from "./other-titles";
 
 const HIGHLIGHTS = ["#FFE14D", "#4ADE80", "#38BDF8", "#FB7185", "#FFFFFF"];
 
-export function Inspector({ doc, framing, disabled, brand, className }: { doc: ClipEditDoc; framing: Framing; disabled: boolean; brand: string; className?: string }) {
+export function Inspector({ doc, framing, disabled, brand, className, titles }: {
+  doc: ClipEditDoc;
+  framing: Framing;
+  disabled: boolean;
+  brand: string;
+  className?: string;
+  /** The idea's AI title and its other titles (titles-learn M3); absent on
+   *  formats that don't retitle. */
+  titles?: { clipIdeaId: string; aiTitle: string; stored: string[] | null } | null;
+}) {
   const apply = useEditor((s) => s.apply);
   const selection = useEditor((s) => s.stageSelection);
   const setSelection = useEditor((s) => s.setStageSelection);
@@ -44,6 +54,7 @@ export function Inspector({ doc, framing, disabled, brand, className }: { doc: C
 
   return (
     <fieldset disabled={disabled} className={cn("flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto pr-1 disabled:opacity-60", className)}>
+      {titles && <OtherTitles {...titles} doc={doc} brand={brand} />}
       {hook && (
         <TextLayerPanel
           title="Hook"
