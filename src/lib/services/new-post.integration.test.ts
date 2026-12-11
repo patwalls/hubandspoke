@@ -26,7 +26,7 @@ vi.mock("@/lib/services/clip-editor/skill-clip-check", async (importOriginal) =>
   return { ...actual, skillChecksFor: (rows: Parameters<typeof actual.skillChecksFor>[0]) => actual.skillChecksFor(rows, { classify: async () => null }) };
 });
 vi.mock("@/jobs/enqueue", () => ({ enqueue: (...args: unknown[]) => enqueue(...args) }));
-const { createNewPost, listNewPostFormats, listNewPostPillars, NewPostError } = await import("./new-post");
+const { createNewPost, listNewPostFormats, listNewPostPillars, listUploadClipFormats, NewPostError } = await import("./new-post");
 
 const madeItems: string[] = [];
 afterEach(async () => {
@@ -227,6 +227,19 @@ describe("createNewPost", () => {
       const [item] = await db.select().from(productionItems).where(eq(productionItems.id, made.productionItemId));
       expect(item).toMatchObject({ postType: "instagram_reel", format: format.name, status: "Assigned", pillarContentItemId: p.id, angle: "the SEO part", createdVia: "new-menu:upload", sourceClipIdeaId: null });
       expect(enqueue).not.toHaveBeenCalledWith("draft-algorithm-run", expect.anything(), expect.anything());
+    });
+
+    it("Upload mp4 lists each format once, under the platform its channel posts to, and none that only post text", async () => {
+      const accountId = await getTestAccountId();
+      const both = await createTestFormat();
+      await createTestFormatChannel({ formatId: both.id, accountId, postType: "instagram_reel" });
+      await createTestFormatChannel({ formatId: both.id, accountId, postType: "youtube_shorts" });
+      const community = await createTestFormat();
+      await createTestFormatChannel({ formatId: community.id, accountId, postType: "youtube_community" });
+
+      const opts = await listUploadClipFormats("starter-story");
+      expect(opts.filter((o) => o.formatId === both.id).map((o) => o.kind)).toEqual(["instagram_reel"]);
+      expect(opts.some((o) => o.formatId === community.id)).toBe(false);
     });
 
     it("is refused on a YouTube community post and with a roundup", async () => {

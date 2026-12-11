@@ -21,7 +21,9 @@
  *            writes its copy; the post's page opens.
  *
  *   uploaded clip — any video post, when the editor attaches a short / clip
- *            they already cut ("Finished clip"): the post is made straight
+ *            they already cut ("Finished clip" in a kind's dialog, or New →
+ *            Upload mp4, where the format alone sets the platform —
+ *            listUploadClipFormats): the post is made straight
  *            away, still linked to its pillar, and the dialog uploads the
  *            file onto it. No editor, no AI cut: Whisper transcribes the clip
  *            and the Draft Algorithm then writes the caption from it.
@@ -36,7 +38,7 @@ import { db } from "@/lib/db";
 import { accounts, clipIdeas, formatChannels, formats, productionItems, repurposeTriggers, transcripts } from "@/lib/db/schema";
 import { withPillarHeat } from "@/lib/pillar-heat";
 import { enqueue } from "@/jobs/enqueue";
-import { editorForNewPost, isClipFeedPostType, isDesignPostType, isShortPostType, newPostKind, takesUploadedClip, UPLOADED_CLIP_CREATED_VIA } from "@/lib/new-post-kinds";
+import { editorForNewPost, isClipFeedPostType, isDesignPostType, isShortPostType, kindForPostType, NEW_POST_KINDS, newPostKind, takesUploadedClip, UPLOADED_CLIP_CREATED_VIA, type NewPostKind } from "@/lib/new-post-kinds";
 import { pickBestAccountForFormat } from "@/lib/format-channels";
 import { recordItemCreated } from "@/lib/services/item-created";
 import { normalizeFormatForWrite } from "@/lib/services/format-validation";
@@ -134,6 +136,39 @@ export async function listNewPostFormats(brand: string, kindKey: string, flags: 
     out.push({ id: r.id, name: r.name, editor: editorForNewPost({ postType: kind.postType, hasDesignTemplate, isClipPostFormat, flags }) });
   }
   return out;
+}
+
+/** New → Upload mp4: a format the clip can be posted as, and the kind (so
+ *  the platform) it posts as — read from the format's channel, so the
+ *  editor never picks the platform. A format posts to one platform; in the
+ *  odd case its channels span two, the first in the menu's order wins. */
+export interface UploadClipFormatOption {
+  formatId: string;
+  name: string;
+  kind: NewPostKind;
+  kindLabel: string;
+  platform: string;
+}
+
+export async function listUploadClipFormats(brand: string): Promise<UploadClipFormatOption[]> {
+  const rows = await db.execute<{ id: string; name: string; post_type: string }>(sql`
+    SELECT DISTINCT f.id, f.name, fc.post_type
+    FROM formats f
+    JOIN format_channels fc ON fc.format_id = f.id
+    WHERE f.brand = ${brand} AND fc.post_type IS NOT NULL
+    ORDER BY f.name
+  `);
+  const order = (k: NewPostKind) => NEW_POST_KINDS.findIndex((x) => x.key === k);
+  const byFormat = new Map<string, UploadClipFormatOption>();
+  for (const r of rows) {
+    const kind = kindForPostType(r.post_type);
+    if (!kind || !takesUploadedClip(kind.postType)) continue;
+    const seen = byFormat.get(r.id);
+    if (seen && order(seen.kind) <= order(kind.key)) continue;
+    byFormat.set(r.id, { formatId: r.id, name: r.name, kind: kind.key, kindLabel: kind.label, platform: kind.platform });
+  }
+  // Grouped by platform in the menu's order, then by name.
+  return [...byFormat.values()].sort((a, b) => order(a.kind) - order(b.kind) || a.name.localeCompare(b.name));
 }
 
 /** The brand's recent long-form videos — what a post is made from. */

@@ -16,6 +16,9 @@
 // a FINISHED CLIP the editor already cut (the box under the angle): the post
 // is made, still linked to its pillar, the clip is uploaded onto it, and its
 // page opens — the caption is written from the clip once it's transcribed.
+// "Upload mp4" (the menu's last item) is that, without picking a kind first:
+// pillar → format → the file, and the format's channel says which platform
+// the post is for (UploadClipDialog, listUploadClipFormats).
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -80,7 +83,7 @@ export function NewContentMenu({
 }) {
   const flags = useFeatureFlags();
   const editable = useEditableBrands();
-  const [open, setOpen] = useState<"newsletter" | NewPostKind | null>(null);
+  const [open, setOpen] = useState<"newsletter" | "upload" | NewPostKind | null>(null);
   // Only brands the user can edit can get new content; no such brand → no menu.
   const creatable = brands.filter(
     (b) => b.slug !== "all" && !b.disabled && (editable === "all" || editable.includes(b.slug)),
@@ -120,6 +123,15 @@ export function NewContentMenu({
               ))}
             </DropdownMenuGroup>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => setOpen("upload")}
+            className="cursor-pointer gap-2 whitespace-nowrap"
+            data-testid="new-content-upload"
+          >
+            <UploadCloud className="size-[15px] text-muted-foreground" />
+            <span className="flex-1">Upload mp4</span>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {open === "newsletter" && (
@@ -129,7 +141,14 @@ export function NewContentMenu({
           onClose={() => setOpen(null)}
         />
       )}
-      {open && open !== "newsletter" && (
+      {open === "upload" && (
+        <UploadClipDialog
+          brands={creatable}
+          initialBrand={currentBrand}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open && open !== "newsletter" && open !== "upload" && (
         <NewPostFlow
           key={open}
           kind={open}
@@ -563,11 +582,14 @@ function FinishedClipField({
   onChange,
   onInvalid,
   disabled,
+  required = false,
 }: {
   file: File | null;
   onChange: (f: File | null) => void;
   onInvalid: () => void;
   disabled: boolean;
+  /** Upload mp4: the clip is the whole point, so no "(optional)" or alternative. */
+  required?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -579,7 +601,7 @@ function FinishedClipField({
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <span className="text-xs font-medium text-muted-foreground">
-        Finished clip <span className="font-normal">(optional)</span>
+        Finished clip {!required && <span className="font-normal">(optional)</span>}
       </span>
       <input
         ref={inputRef}
@@ -639,7 +661,7 @@ function FinishedClipField({
         </button>
       )}
       <span className="text-xs text-muted-foreground">
-        Posts your clip as-is instead of drafting one from the video. The caption is written from what&apos;s said in it.
+        {required ? "Posted as-is." : "Posts your clip as-is instead of drafting one from the video."} The caption is written from what&apos;s said in it.
       </span>
     </div>
   );
@@ -1090,6 +1112,253 @@ function NewPostDialog({
             >
               {creating ? <Loader2 className="animate-spin" /> : uploading ? <UploadCloud /> : <Sparkles />}
               {uploading ? (madeItemId ? "Retry upload" : "Create & upload") : "Create"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface UploadFormatOption {
+  formatId: string;
+  name: string;
+  kind: NewPostKind;
+  kindLabel: string;
+  platform: string;
+}
+
+/** New → Upload mp4: a clip the editor already cut. Pillar → format → the
+ *  file; the format's channel says what kind of post (so which platform) it
+ *  is, so there's no platform to pick. Makes the post with `uploadedClip`,
+ *  uploads the clip onto it and opens its page, like a kind dialog's
+ *  "Finished clip". */
+function UploadClipDialog({
+  brands,
+  initialBrand,
+  onClose,
+}: {
+  brands: BrandOption[];
+  initialBrand: string | null;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [brand, setBrand] = useState(
+    brands.some((b) => b.slug === initialBrand) ? initialBrand! : (brands[0]?.slug ?? ""),
+  );
+  const [optionsFor, setOptionsFor] = useState<{
+    brand: string;
+    formats: UploadFormatOption[];
+    pillars: PillarOption[];
+  } | null>(null);
+  const [choice, setChoice] = useState("");
+  const [pickedPillarId, setPillarId] = useState("");
+  const [angle, setAngle] = useState("");
+  const [clipFile, setClipFile] = useState<File | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  /** The post, once made — a failed upload retries onto it, never a second post. */
+  const [madeItemId, setMadeItemId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!brand) return;
+    let cancelled = false;
+    void fetch(`/api/new-post?brand=${encodeURIComponent(brand)}&upload=1`)
+      .then((r) => (r.ok ? r.json() : { formats: [], pillars: [] }))
+      .then((j: { formats: UploadFormatOption[]; pillars: PillarOption[] }) => {
+        if (cancelled) return;
+        setOptionsFor({ brand, formats: j.formats, pillars: j.pillars });
+        setChoice("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [brand]);
+
+  const options = optionsFor?.brand === brand ? optionsFor : null;
+  const picked = options?.formats.find((f) => f.formatId === choice) ?? null;
+  // The clip is captioned from its own words: any pillar will do.
+  const pillarId = options?.pillars.some((p) => p.id === pickedPillarId)
+    ? pickedPillarId
+    : (options?.pillars[0]?.id ?? "");
+  const brandRow = brands.find((b) => b.slug === brand) ?? null;
+  const canEdit = useCanEditBrand(brand || null);
+  const ready = canEdit && !!picked && !!pillarId && !!clipFile && !creating;
+
+  // Grouped by platform, in the menu's order (the server sorts them).
+  const groups: { label: string; items: UploadFormatOption[] }[] = [];
+  for (const f of options?.formats ?? []) {
+    const last = groups[groups.length - 1];
+    if (last?.label === f.kindLabel) last.items.push(f);
+    else groups.push({ label: f.kindLabel, items: [f] });
+  }
+
+  async function create() {
+    if (!ready || !picked || !clipFile) return;
+    setCreating(true);
+    setError(null);
+    let itemId = madeItemId;
+    try {
+      if (!itemId) {
+        const res = await fetch("/api/new-post", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: picked.kind,
+            brand,
+            formatId: picked.formatId,
+            pillarId,
+            angle: angle.trim() || null,
+            uploadedClip: true,
+          }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { productionItemId?: string; error?: string };
+        if (!res.ok || !json.productionItemId) throw new Error(json.error ?? "Couldn't create the post");
+        itemId = json.productionItemId;
+        setMadeItemId(itemId);
+      }
+      const postType = NEW_POST_KINDS.find((k) => k.key === picked.kind)!.postType;
+      setUploadPct(0);
+      await uploadFinishedClip({ itemId, postType, file: clipFile, onProgress: setUploadPct });
+      onClose();
+      router.push(`/${brand}/content/${itemId}`);
+    } catch (e) {
+      setError(
+        itemId
+          ? `The post was made, but the clip didn't upload: ${(e as Error).message}`
+          : (e as Error).message,
+      );
+      setUploadPct(null);
+      setCreating(false);
+    }
+  }
+
+  const field = "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm";
+  const locked = creating || !!madeItemId;
+  return (
+    <Dialog open onOpenChange={(o) => !o && !creating && onClose()}>
+      <DialogContent className="flex max-h-[92vh] flex-col gap-0 p-0 sm:max-w-lg" data-testid="upload-clip-dialog">
+        <div className="flex items-center gap-3 border-b px-5 py-4 pr-12">
+          {brandRow && (
+            <BrandAvatar label={brandRow.label} avatarUrl={brandRow.avatar ?? null} color={brandRow.color ?? null} size={36} />
+          )}
+          <div className="flex min-w-0 flex-col">
+            <DialogTitle className="flex items-center gap-1.5 text-base font-semibold leading-snug">
+              <span>Upload a {brandRow ? `${brandRow.label} ` : ""}clip</span>
+              <UploadCloud className="size-3.5 shrink-0 text-muted-foreground" />
+            </DialogTitle>
+            {brands.length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="self-start rounded text-xs text-muted-foreground hover:text-foreground hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  data-testid="upload-clip-change-brand"
+                  disabled={locked}
+                >
+                  Change brand
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-44">
+                  {brands.map((b) => (
+                    <DropdownMenuItem key={b.slug} onClick={() => setBrand(b.slug)} className="cursor-pointer gap-2">
+                      <BrandAvatar label={b.label} avatarUrl={b.avatar ?? null} color={b.color ?? null} size={18} />
+                      <span className="flex-1">{b.label}</span>
+                      {b.slug === brand && <Check className="size-3.5 text-muted-foreground" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
+          <div className="flex flex-col gap-1.5 text-sm">
+            <span className="text-xs font-medium text-muted-foreground">Pillar content</span>
+            {options === null ? (
+              <span className="flex h-9 items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> Loading videos…
+              </span>
+            ) : (
+              <PillarVideoPicker
+                videos={options.pillars}
+                value={pillarId}
+                onChange={setPillarId}
+                emptyText="No recent videos for this brand"
+                testId="upload-clip-pillar"
+                previewTestId="upload-clip-pillar-preview"
+              />
+            )}
+          </div>
+
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="text-xs font-medium text-muted-foreground">Format</span>
+            {options === null ? (
+              <span className="flex h-9 items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> Loading formats…
+              </span>
+            ) : options.formats.length === 0 ? (
+              <span className="text-xs text-muted-foreground">
+                No format for this brand posts video yet — add a channel to one in Settings → Formats.
+              </span>
+            ) : (
+              <select
+                className={field}
+                value={choice}
+                onChange={(e) => setChoice(e.target.value)}
+                disabled={locked}
+                data-testid="upload-clip-format"
+              >
+                <option value="" disabled>
+                  Pick a format…
+                </option>
+                {groups.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.items.map((f) => (
+                      <option key={f.formatId} value={f.formatId}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            )}
+            {picked && (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="upload-clip-platform">
+                <PlatformIcon platform={picked.platform} size={12} inheritColor />
+                Posts as: {picked.kindLabel}
+              </span>
+            )}
+          </label>
+
+          <FinishedClipField
+            file={clipFile}
+            onChange={(f) => {
+              setClipFile(f);
+              setError(null);
+            }}
+            onInvalid={() => setError("Pick an .mp4 or .mov video")}
+            disabled={locked}
+            required
+          />
+
+          <AngleField
+            value={angle}
+            onChange={setAngle}
+            placeholder="e.g. Lead with the $18K/month number, then the automated marketing behind it"
+            hint="What the caption should lead with. Leave it blank and it's written from what's said in your clip."
+          />
+          {error && <p className="text-xs text-destructive" data-testid="upload-clip-error">{error}</p>}
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t px-5 py-3">
+          <span className="text-xs text-muted-foreground">
+            {uploadPct !== null ? `Uploading your clip… ${uploadPct}%` : "Opens the post; the caption is written from your clip."}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={onClose} disabled={creating}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={create} disabled={!ready} data-testid="upload-clip-create">
+              {creating ? <Loader2 className="animate-spin" /> : <UploadCloud />}
+              {madeItemId ? "Retry upload" : "Create & upload"}
             </Button>
           </div>
         </div>

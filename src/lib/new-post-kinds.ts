@@ -20,6 +20,11 @@ export function newPostKind(key: string): (typeof NEW_POST_KINDS)[number] | null
   return NEW_POST_KINDS.find((k) => k.key === key) ?? null;
 }
 
+/** The kind that posts as this post type (a format channel's), if the menu makes it. */
+export function kindForPostType(postType: string): (typeof NEW_POST_KINDS)[number] | null {
+  return NEW_POST_KINDS.find((k) => k.postType === postType) ?? null;
+}
+
 /** Vertical video: always cut in the clip editor. */
 const SHORT_POST_TYPES: ReadonlySet<string> = new Set(["instagram_reel", "youtube_shorts"]);
 

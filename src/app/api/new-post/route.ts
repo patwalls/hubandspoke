@@ -2,16 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireBrandEdit, requireFeature } from "@/lib/auth-guards";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { invalidateReportCaches } from "@/lib/invalidate-report-caches";
-import { createNewPost, listNewPostFormats, listNewPostPillars, NewPostError } from "@/lib/services/new-post";
+import { createNewPost, listNewPostFormats, listNewPostPillars, listUploadClipFormats, NewPostError } from "@/lib/services/new-post";
 
 /** The nav's New menu, for posts (the newsletter has /api/newsletter-drafts).
  *  `GET ?brand=&kind=` → the kind's formats (each with the editor it opens
- *  in) and the brand's pillar videos. */
+ *  in) and the brand's pillar videos. `GET ?brand=&upload=1` (New → Upload
+ *  mp4) → every format a finished clip can post as, each with the kind its
+ *  channel posts as, and the pillar videos. */
 export async function GET(request: NextRequest) {
   const guard = await requireFeature("newsletterDrafter");
   if (guard.response) return guard.response;
   const brand = request.nextUrl.searchParams.get("brand");
   const kind = request.nextUrl.searchParams.get("kind");
+  if (brand && request.nextUrl.searchParams.get("upload") === "1") {
+    const [formats, pillars] = await Promise.all([listUploadClipFormats(brand), listNewPostPillars(brand)]);
+    return NextResponse.json({ formats, pillars });
+  }
   if (!brand || !kind) return NextResponse.json({ error: "brand and kind are required" }, { status: 400 });
   const flags = { designEditor: isFeatureEnabled("designEditor", guard.session.user), clipEditor: isFeatureEnabled("clipEditor", guard.session.user) };
   try {
