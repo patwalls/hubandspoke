@@ -12,7 +12,8 @@
  * (`/x/content/<id>`) has no twin in the other brand, so it lands on the
  * dashboard as before; a queue tab (`/x/queue/<format>`) lands on the queue,
  * since the other brand may not have that format. "All" only has Content,
- * In Production and Queue.
+ * In Production, Queue and Accounts (the Brand setup grid). An Accounts
+ * sub-page (`/x/accounts/goals`) is a detail page: it lands on the dashboard.
  */
 
 const KEPT_SECTIONS = new Set([
@@ -25,7 +26,7 @@ const KEPT_SECTIONS = new Set([
   "accounts",
 ]);
 
-const ALL_SECTIONS = new Set(["content", "production", "queue"]);
+const ALL_SECTIONS = new Set(["content", "production", "queue", "accounts"]);
 
 export function brandSwitchHref(
   pathname: string,

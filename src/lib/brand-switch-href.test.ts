@@ -27,7 +27,9 @@ describe("brandSwitchHref", () => {
 
   it("flag on: All keeps only the sections it has", () => {
     expect(brandSwitchHref("/matg/production", "all", true)).toBe("/all/production");
-    expect(brandSwitchHref("/matg/accounts", "all", true)).toBe("/all");
+    expect(brandSwitchHref("/matg/accounts", "all", true)).toBe("/all/accounts");
+    expect(brandSwitchHref("/all/accounts", "matg", true)).toBe("/matg/accounts");
+    expect(brandSwitchHref("/matg/formats", "all", true)).toBe("/all");
     expect(brandSwitchHref("/all/production", "matg", true)).toBe("/matg/production");
   });
 });

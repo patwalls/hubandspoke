@@ -7,12 +7,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { usesCtaOffer } from "@/lib/cta-offer-brands";
 import { useCanEditBrand } from "@/components/brand-access";
+import { trackUsage } from "@/lib/usage/track";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   DownloadIcon,
   UploadIcon,
   Loader2Icon,
   Trash2Icon,
   FileIcon,
+  CopyIcon,
 } from "lucide-react";
 
 export interface WatermarkFile {
@@ -22,8 +32,16 @@ export interface WatermarkFile {
   createdAt: string;
 }
 
+/** Another brand whose watermark files can be copied in (brand-setup M3). */
+export interface CopySource {
+  slug: string;
+  label: string;
+  fileCount: number;
+}
+
 interface Props {
   brand: string;
+  copySources?: CopySource[];
   brandLabel: string;
   initialWatermarks: WatermarkFile[];
   initialGuidelines: string | null;
@@ -45,6 +63,7 @@ export function BrandAssetsSettings({
   initialWatermarks,
   initialGuidelines,
   initialCtaFallbackUrl,
+  copySources = [],
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canEdit = useCanEditBrand(brand);
@@ -54,6 +73,38 @@ export function BrandAssetsSettings({
   const [uploadState, setUploadState] = useState<"idle" | "uploading" | "error">("idle");
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<
+    { kind: "idle" } | { kind: "copying"; from: string } | { kind: "done" | "error"; text: string }
+  >({ kind: "idle" });
+
+  async function handleCopyFrom(src: CopySource) {
+    setCopyState({ kind: "copying", from: src.label });
+    trackUsage(`brand-assets:copy-from:${watermarks.length === 0 ? "empty" : "set"}`, brand);
+    try {
+      const res = await fetch("/api/brand-assets/watermark/copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brand, fromBrand: src.slug }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Copy failed");
+      const copied = (json.copied ?? []) as WatermarkFile[];
+      const skipped = Number(json.skipped ?? 0);
+      setWatermarks((prev) => [...copied, ...prev]);
+      const n = copied.length;
+      setCopyState({
+        kind: "done",
+        text:
+          n === 0
+            ? `${brandLabel} already has every file from ${src.label}.`
+            : `Copied ${n} file${n === 1 ? "" : "s"} from ${src.label}` +
+              (skipped > 0 ? ` (${skipped} already here)` : "") +
+              ".",
+      });
+    } catch (err) {
+      setCopyState({ kind: "error", text: err instanceof Error ? err.message : "Copy failed" });
+    }
+  }
 
   const [guidelines, setGuidelines] = useState(initialGuidelines ?? "");
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -199,20 +250,53 @@ export function BrandAssetsSettings({
               ZIP or image files editors download from the Actions menu on any content item.
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploadState === "uploading" || !canEdit}
-            title={viewOnlyTitle}
-          >
-            {uploadState === "uploading" ? (
-              <Loader2Icon className="size-3.5 animate-spin mr-1.5" />
-            ) : (
-              <UploadIcon className="size-3.5 mr-1.5" />
+          <div className="flex items-center gap-2">
+            {copySources.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  disabled={copyState.kind === "copying" || !canEdit}
+                  title={viewOnlyTitle ?? "Copy another brand's watermark files into this brand"}
+                  render={
+                    <Button variant="outline" size="sm">
+                      {copyState.kind === "copying" ? (
+                        <Loader2Icon className="size-3.5 animate-spin mr-1.5" />
+                      ) : (
+                        <CopyIcon className="size-3.5 mr-1.5" />
+                      )}
+                      Copy from…
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="min-w-72">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Copy watermark files from</DropdownMenuLabel>
+                    {copySources.map((src) => (
+                      <DropdownMenuItem key={src.slug} onClick={() => handleCopyFrom(src)}>
+                        <span className="flex-1 whitespace-nowrap">{src.label}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {src.fileCount} file{src.fileCount === 1 ? "" : "s"}
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            Upload file
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadState === "uploading" || !canEdit}
+              title={viewOnlyTitle}
+            >
+              {uploadState === "uploading" ? (
+                <Loader2Icon className="size-3.5 animate-spin mr-1.5" />
+              ) : (
+                <UploadIcon className="size-3.5 mr-1.5" />
+              )}
+              Upload file
+            </Button>
+          </div>
         </div>
 
         {watermarks.length > 0 ? (
@@ -282,6 +366,15 @@ export function BrandAssetsSettings({
 
         {uploadError && (
           <p className="text-xs text-destructive">{uploadError}</p>
+        )}
+        {copyState.kind === "copying" && (
+          <p className="text-xs text-muted-foreground">Copying files from {copyState.from}…</p>
+        )}
+        {copyState.kind === "done" && (
+          <p className="text-xs text-muted-foreground" role="status">{copyState.text}</p>
+        )}
+        {copyState.kind === "error" && (
+          <p className="text-xs text-destructive">{copyState.text}</p>
         )}
 
         <input

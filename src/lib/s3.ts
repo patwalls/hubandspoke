@@ -8,6 +8,7 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
+  CopyObjectCommand,
   CreateMultipartUploadCommand,
   UploadPartCommand,
   CompleteMultipartUploadCommand,
@@ -211,6 +212,18 @@ export async function getPresignedGetUrl(
 export async function deleteObject(key: string): Promise<void> {
   await s3Client().send(
     new DeleteObjectCommand({ Bucket: bucketName(), Key: key })
+  );
+}
+
+/** Server-side copy within our bucket (no download). Single call: fine up to 5 GB. */
+export async function copyObject(fromKey: string, toKey: string): Promise<void> {
+  const bucket = bucketName();
+  await s3Client().send(
+    new CopyObjectCommand({
+      Bucket: bucket,
+      Key: toKey,
+      CopySource: `${bucket}/${fromKey.split("/").map(encodeURIComponent).join("/")}`,
+    })
   );
 }
 
