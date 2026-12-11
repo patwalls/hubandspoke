@@ -2283,6 +2283,14 @@ export const contentComments = pgTable(
       (): AnyPgColumn => clipRenders.id,
       { onDelete: "set null" },
     ),
+    // A comment on an editor-rendered clip that asks for a new on-screen
+    // title (titles-learn M2): the exact title it asks for, read by Haiku on
+    // the worker (`comment-title-check`). `title_checked_at` caches the read
+    // (null = not read yet; an edit clears it); `title_used_at` = the editor
+    // clicked "Use this title" and it went into the clip's edit.
+    requestedTitle: text("requested_title"),
+    titleCheckedAt: timestamp("title_checked_at", { withTimezone: true }),
+    titleUsedAt: timestamp("title_used_at", { withTimezone: true }),
   },
   (table) => [
     index("idx_content_comments_item_created").on(

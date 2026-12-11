@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { trackUsage } from "@/lib/usage/track";
 import { useCanEditBrand } from "@/components/brand-access";
 import type { ClipRenderStatus } from "@/lib/services/clip-editor/render-status";
+import { OPEN_CLIP_EDITOR_EVENT, type OpenClipEditorDetail } from "@/components/clip-editor/open-editor-event";
 
 const ClipEditorDialog = dynamic(
   () =>
@@ -142,10 +143,24 @@ export function ClipRenderStatusPill({
     }
   }, [data?.clipIdeaId, fetchStatus]);
 
+  // "Use this title" on a comment saved the new title into the edit; open
+  // the editor so it can be re-exported (titles-learn M2).
+  const mayEdit = !!data?.canEdit && !!data?.clipIdeaId && canEditBrand;
+  useEffect(() => {
+    if (!mayEdit) return;
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent<OpenClipEditorDetail>).detail?.productionItemId !== productionItemId) return;
+      trackUsage("content:use-title:open-editor", brand);
+      setEditorOpen(true);
+    };
+    window.addEventListener(OPEN_CLIP_EDITOR_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_CLIP_EDITOR_EVENT, onOpen);
+  }, [mayEdit, productionItemId, brand]);
+
   const render = data?.render;
   if (!render) return null;
   const style = STATE_STYLE[render.state];
-  const canAct = !!data?.canEdit && !!data?.clipIdeaId && canEditBrand;
+  const canAct = mayEdit;
   const openEditor = (mark: string) => {
     trackUsage(mark, brand);
     setEditorOpen(true);
