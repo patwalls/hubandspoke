@@ -99,12 +99,19 @@ function escapeHtml(s: string): string {
  * renderHTML) followed by a space — and your usual words when you have them
  * (pickUsualHandInNote) — so typing (or pasting the link) carries straight on.
  */
-export function mentionPrefillHtml(person: { id: string; name: string }, note?: string | null): string {
+export function mentionPrefillHtml(
+  person: { id: string; name: string },
+  note?: string | null,
+  /** Where the clip's picked cover plays ("0:02", cover.ts coverTimecode):
+   *  the note says it so the reviewer needn't ask and the editor needn't type it. */
+  coverAt?: string | null,
+): string {
   const label = escapeHtml(person.name);
   // A plain trailing space is trimmed when the editor parses the HTML, and
   // the pasted link would stick to the words ("publish.https://…"); a
   // non-breaking space survives.
-  const words = note ? `${escapeHtml(note)}&nbsp;` : "";
+  const said = [note, coverAt ? `Cover: ${coverAt}.` : null].filter(Boolean).join(" ");
+  const words = said ? `${escapeHtml(said)}&nbsp;` : "";
   return `<p><span class="mention" data-type="mention" data-id="${escapeHtml(person.id)}" data-label="${label}">@${label}</span> ${words}</p>`;
 }
 

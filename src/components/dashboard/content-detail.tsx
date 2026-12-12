@@ -2058,22 +2058,29 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
     brandStatuses: statusNameSet,
     refreshKey: handoffKey,
   });
-  const prefillHandInNote = useCallback(async () => {
+  const fetchHandInFacts = useCallback(async () => {
     try {
       const res = await fetch(`/api/production-items/${contentId}/handoff`);
-      if (!res.ok) return;
-      const d = (await res.json()) as {
+      if (!res.ok) return null;
+      return (await res.json()) as {
         handInMention?: { id: string; name: string; note?: string | null } | null;
+        coverAt?: string | null;
       };
-      if (!d.handInMention) return;
-      const note = d.handInMention.note ?? null;
-      setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(d.handInMention, note) });
-      trackUsage("handoff:mention-prefilled", brand);
-      if (note) trackUsage("handoff:note-prefilled", brand);
     } catch {
       // A missing prefill is just an empty box, as before.
+      return null;
     }
-  }, [contentId, brand]);
+  }, [contentId]);
+  const prefillHandInNote = useCallback(async () => {
+    const d = await fetchHandInFacts();
+    if (!d?.handInMention) return;
+    const note = d.handInMention.note ?? null;
+    const coverAt = d.coverAt ?? null;
+    setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(d.handInMention, note, coverAt) });
+    trackUsage("handoff:mention-prefilled", brand);
+    if (note) trackUsage("handoff:note-prefilled", brand);
+    if (coverAt) trackUsage("handoff:cover-prefilled", brand);
+  }, [fetchHandInFacts, brand]);
   const runHandoff = useCallback(
     async (patch: { status: string; editorUserId: string }): Promise<boolean> => {
       const prev = { status, editorUserId };
@@ -2102,12 +2109,14 @@ export function ContentDetail({ brand, contentId, accounts, shortLinksBaseUrl, s
       const person = buttonHandInMention(handoff, patch.editorUserId);
       const ok = await runHandoff(patch);
       if (ok && person) {
-        setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(person) });
+        const coverAt = (await fetchHandInFacts())?.coverAt ?? null;
+        setHandInPrefill({ key: Date.now(), html: mentionPrefillHtml(person, null, coverAt) });
         trackUsage("handoff:mention-prefilled:button", brand);
+        if (coverAt) trackUsage("handoff:cover-prefilled", brand);
       }
       return ok;
     },
-    [handoff, runHandoff, brand],
+    [handoff, runHandoff, brand, fetchHandInFacts],
   );
 
   const createFormatFromQuery = useCallback(

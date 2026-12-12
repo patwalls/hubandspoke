@@ -1,6 +1,8 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { contentComments, contentEvents, productionItems, users } from "@/lib/db/schema";
+import { clipRenders, contentComments, contentEvents, productionItems, users } from "@/lib/db/schema";
+import { clipEditDocSchema } from "@/lib/clip-editor/doc";
+import { coverTimecode } from "@/lib/clip-editor/cover";
 import { ASSIGNED, REVIEW, type HandoffPerson } from "./pick";
 import { pickHandInMention, pickUsualHandInNote } from "./hand-in-mention";
 
@@ -135,4 +137,21 @@ export async function getHandInMention(
   if (!id) return null;
   const [row] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, id)).limit(1);
   return row ? { id: row.id, name: row.name ?? "Someone", note: pickUsualHandInNote(notes) } : null;
+}
+
+/**
+ * Where this post's clip cover plays ("0:02"), from its latest finished
+ * clip-editor export, or null when it has none / no cover was picked.
+ * Feeds the hand-in note (hand-in-mention.ts mentionPrefillHtml).
+ */
+export async function getRenderedCoverAt(productionItemId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ doc: clipRenders.doc })
+    .from(clipRenders)
+    .where(and(eq(clipRenders.productionItemId, productionItemId), eq(clipRenders.status, "done")))
+    .orderBy(desc(clipRenders.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const parsed = clipEditDocSchema.safeParse(row.doc);
+  return parsed.success ? coverTimecode(parsed.data) : null;
 }
