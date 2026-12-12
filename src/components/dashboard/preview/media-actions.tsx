@@ -5,6 +5,7 @@ import {
   CheckIcon,
   CopyIcon,
   DownloadIcon,
+  ImageDownIcon,
   Loader2Icon,
   PencilIcon,
   RefreshCwIcon,
@@ -355,4 +356,62 @@ async function blobToPng(blob: Blob): Promise<Blob> {
       "image/png",
     );
   });
+}
+
+/**
+ * The video's cover picture when it has its own (not the video file itself —
+ * older rows mirror the MP4 key into the poster column). Exported for tests.
+ */
+export function coverPictureSrc(slide: { url?: string | null; posterUrl?: string | null }): string | null {
+  const poster = slide.posterUrl;
+  if (!poster) return null;
+  const path = (u: string) => {
+    try {
+      return new URL(u, "http://x").pathname;
+    } catch {
+      return u.split("?")[0];
+    }
+  };
+  if (slide.url && path(slide.url) === path(poster)) return null;
+  if (/\.(mp4|mov|m4v|webm)$/i.test(path(poster))) return null;
+  return poster;
+}
+
+/**
+ * Download a video's cover picture (clip-cover M1): the frame the editor
+ * picked in the clip editor, title card included, saved next to the MP4 as
+ * `<post>-cover.jpg` for the platform's "edit cover" upload. Goes in a
+ * video's `MediaActions` `after` slot. Mark: `media:download-cover`.
+ */
+export function CoverDownloadButton({ src }: { src: string }) {
+  const [busy, setBusy] = useState(false);
+  const base = useContext(MediaFilenameBase);
+  const onClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const blob = await fetchMediaBlob(src);
+      const name = mediaFilename(blob.type, "image", undefined, base);
+      saveBlob(blob, name.replace(/\.([a-z0-9]+)$/i, "-cover.$1"));
+      trackUsage("media:download-cover");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon-xs"
+      onClick={onClick}
+      title={busy ? "Downloading…" : "Download the cover picture"}
+      aria-label="Download cover"
+      aria-busy={busy || undefined}
+    >
+      {busy ? <Loader2Icon className="animate-spin" /> : <ImageDownIcon />}
+    </Button>
+  );
 }

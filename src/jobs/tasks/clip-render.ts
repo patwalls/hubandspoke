@@ -17,6 +17,7 @@ import { installRenderedClipMedia } from "@/lib/services/clip-editor/install-ren
 import { closeNotesSettledByRender } from "@/lib/services/clip-editor/review-notes";
 import { parseDoc } from "@/lib/clip-editor/doc";
 import { compileRenderPlan } from "@/lib/clip-editor/plan";
+import { coverFrameArgs, coverOutputSec } from "@/lib/clip-editor/cover";
 import { resolveScene } from "@/lib/clip-editor/scene";
 import { buildAssScript } from "@/lib/clip-editor/ass";
 import { buildFilterGraph, buildRenderArgs } from "@/lib/clip-editor/ffmpeg-args";
@@ -210,12 +211,32 @@ export const clipRenderTask: Task = async (rawPayload, helpers) => {
     const s3Key = buildKey(render.productionItemId, "clip-editor-render.mp4");
     await putObjectFromFile(s3Key, outputPath, "video/mp4");
 
+    // The picked cover frame, grabbed from the finished MP4 so the title
+    // card and captions are on it. Best-effort: a clip without its cover is
+    // still a clip.
+    let posterS3Key: string | null = null;
+    const coverSec = coverOutputSec(parsed.doc, plan);
+    if (coverSec !== null) {
+      try {
+        const coverPath = path.join(workDir, "cover.jpg");
+        await runFfmpeg(coverFrameArgs(outputPath, coverSec, coverPath), { signal: helpers.abortSignal });
+        if ((await stat(coverPath)).size > 0) {
+          posterS3Key = buildKey(render.productionItemId, "clip-editor-cover.jpg");
+          await putObjectFromFile(posterS3Key, coverPath, "image/jpeg");
+        }
+      } catch (err) {
+        posterS3Key = null;
+        helpers.logger.warn(`clip-render: cover frame failed render=${render.id}: ${errMessage(err)}`);
+      }
+    }
+
     await installRenderedClipMedia({
       productionItemId: render.productionItemId,
       renderId: render.id,
       s3Bucket: bucketName(),
       s3Key,
       sizeBytes: size,
+      posterS3Key,
     });
 
     await db
