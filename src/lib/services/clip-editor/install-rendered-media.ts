@@ -32,6 +32,8 @@ export async function installRenderedClipMedia(args: {
   s3Bucket: string;
   s3Key: string;
   sizeBytes: number;
+  /** The picked cover frame (clip-cover), when the doc has one. */
+  posterS3Key?: string | null;
 }): Promise<void> {
   const sourceUrl = `${CLIP_EDITOR_SOURCE_PREFIX}${args.renderId}`;
 
@@ -94,7 +96,7 @@ export async function installRenderedClipMedia(args: {
         s3Key: args.s3Key,
         contentType: "video/mp4",
         sizeBytes: args.sizeBytes,
-        posterS3Key: null,
+        posterS3Key: args.posterS3Key ?? null,
         sourceUrl,
       })
       .returning();
@@ -119,7 +121,7 @@ export async function installRenderedClipMedia(args: {
           index: inserted.index,
           mediaKind: "video",
           s3Key: inserted.s3Key,
-          posterS3Key: null,
+          posterS3Key: inserted.posterS3Key ?? null,
         },
       },
     ];

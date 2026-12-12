@@ -27,6 +27,7 @@ import {
   ChevronsLeftIcon,
   ChevronsRightIcon,
   HandIcon,
+  ImageIcon,
   MapPinIcon,
   MinusIcon,
   MousePointer2Icon,
@@ -58,6 +59,8 @@ import type { EditorWord } from "@/lib/clip-editor/words";
 import type { EngineSnapshot, PlaybackEngine } from "./playback-engine";
 import { commands, useEditor } from "./store";
 import { formatTimecode } from "@/lib/comments/timecode";
+import { coverAt, coverOutputSec } from "@/lib/clip-editor/cover";
+import { trackUsage } from "@/lib/usage/track";
 
 /** A review note placed on the draft's timeline (null = its moment was cut). */
 export interface TimelineNote {
@@ -335,6 +338,14 @@ export function Timeline({
   /** Drag a piece's edge: the section's in / out point moves by the same
    *  amount in the source (neighbours stop it — sections never overlap). */
   const doc = useEditor((s) => s.doc);
+  /** Where the picked cover plays in the cut (cover.ts), null = none. */
+  const coverSec = useMemo(() => coverOutputSec(doc, plan), [doc, plan]);
+  const setCover = () => {
+    const cover = coverAt(plan, snap.outSec);
+    if (readOnly || !cover) return;
+    apply((d) => ({ ...d, cover }));
+    trackUsage("clip-editor:cover:set");
+  };
   const startTrim = (e: ReactPointerEvent, sectionId: string, edge: "start" | "end") => {
     if (readOnly || e.button !== 0) return;
     e.preventDefault();
@@ -566,6 +577,35 @@ export function Timeline({
               if (file) void addClip(file);
             }}
           />
+          <span className="inline-flex items-center">
+            <button
+              type="button"
+              disabled={readOnly}
+              onClick={setCover}
+              title={
+                coverSec === null
+                  ? "Use the frame at the playhead as the cover — the export saves it as a picture next to the video"
+                  : `The cover is the frame at ${fmt(coverSec)} — click to use the frame at the playhead instead`
+              }
+              className={cn(
+                "flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium hover:bg-muted disabled:opacity-40",
+                coverSec !== null && "text-foreground",
+              )}
+            >
+              <ImageIcon className="size-4" /> {coverSec === null ? "Set cover" : `Cover ${fmt(coverSec)}`}
+            </button>
+            {coverSec !== null && !readOnly && (
+              <button
+                type="button"
+                aria-label="Remove the cover"
+                title="Remove the cover"
+                onClick={() => apply((d) => ({ ...d, cover: null }))}
+                className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <XIcon className="size-3" />
+              </button>
+            )}
+          </span>
         </div>
 
         <div className="flex flex-1 items-center justify-end gap-1">

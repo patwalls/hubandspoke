@@ -8,7 +8,7 @@ import {
   DraftMediaDropZone,
   PlaceholderSlideRender,
 } from "../draft-media-dropzone";
-import { MediaActions } from "../media-actions";
+import { CoverDownloadButton, MediaActions, coverPictureSrc } from "../media-actions";
 import { PLATFORM_MEDIA_RULES } from "@/lib/platform-media-rules";
 
 /**
@@ -68,7 +68,11 @@ export function TikTokSimulator({
                     playsInline
                     className="absolute inset-0 h-full w-full object-cover"
                   />
-                  <MediaActions src={enriched.slide.url} kind="video" />
+                  <MediaActions
+                    src={enriched.slide.url}
+                    kind="video"
+                    after={coverPictureSrc(enriched.slide) ? <CoverDownloadButton src={coverPictureSrc(enriched.slide)!} /> : undefined}
+                  />
                 </>
               ) : enriched?.slide.url ? (
                 <>

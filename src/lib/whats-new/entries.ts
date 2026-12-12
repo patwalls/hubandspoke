@@ -47,6 +47,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-clip-cover",
+    shippedAt: "2026-12-12T10:49:21Z",
+    kind: "feature",
+    title: "Pick a clip's cover frame in the clip editor",
+    body: "Move the playhead to the frame you want and click Set cover on the timeline. The export saves that frame, title card included, as the post's cover: it shows on the reel preview, and the video's hover buttons can download it for the cover upload.",
+    href: "/[brand]/queue",
+    screen: "clip-editor:cover:set",
+    audience: {
+      flag: "clipEditor",
+      usersOf: ["/[brand]/queue", "/[brand]/content/[id]"],
+    },
+  },
+  {
     id: "2026-12-11-clip-other-titles",
     shippedAt: "2026-12-11T14:20:08Z",
     kind: "feature",

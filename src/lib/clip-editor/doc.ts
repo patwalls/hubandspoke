@@ -324,6 +324,12 @@ export const clipEditDocSchema = z.object({
    * correcting "Shopfy" → "Shopify" must not change the cut.
    */
   wordEdits: z.record(z.string().regex(/^(?:[\w-]+@)?\d+$/), z.string().max(80)),
+  /**
+   * The frame picked as the reel's cover (cover.ts): a SOURCE moment inside
+   * one section, so trims elsewhere don't move it. Optional so older docs
+   * parse; absent = no cover file is made.
+   */
+  cover: z.object({ sectionId: z.string(), sourceSec: sec }).nullable().optional(),
 });
 export type ClipEditDoc = z.infer<typeof clipEditDocSchema>;
 

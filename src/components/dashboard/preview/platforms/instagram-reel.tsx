@@ -13,7 +13,7 @@ import {
   DraftMediaDropZone,
   PlaceholderSlideRender,
 } from "../draft-media-dropzone";
-import { MediaActions } from "../media-actions";
+import { CoverDownloadButton, MediaActions, coverPictureSrc } from "../media-actions";
 import { PLATFORM_MEDIA_RULES } from "@/lib/platform-media-rules";
 
 export function InstagramReelSimulator({
@@ -95,6 +95,7 @@ export function InstagramReelSimulator({
                         src={enriched.slide.url}
                         kind="video"
                         editUrl={descriptProjectUrl}
+                        after={coverPictureSrc(enriched.slide) ? <CoverDownloadButton src={coverPictureSrc(enriched.slide)!} /> : undefined}
                         onResync={async () => {
                           await triggerResync(itemId);
                         }}

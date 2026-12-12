@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractS3Key, mediaFilename, mediaFilenameBase } from "./media-actions";
+import { extractS3Key, mediaFilename, mediaFilenameBase, coverPictureSrc } from "./media-actions";
 
 describe("extractS3Key", () => {
   it("parses path-style URLs (s3.us-east-1.amazonaws.com/<bucket>/<key>)", () => {
@@ -94,5 +94,19 @@ describe("mediaFilenameBase — downloads are named after the post", () => {
     expect(mediaFilename("video/mp4", "video", undefined, "my-post-tiktok")).toBe("my-post-tiktok.mp4");
     expect(mediaFilename("image/png", "image", { n: 2, total: 6 }, "my-post")).toBe("my-post-slide-02.png");
     expect(mediaFilename("image/png", "image", { n: 2, total: 6 }, null)).toBe("slide-02.png");
+  });
+});
+
+describe("coverPictureSrc", () => {
+  it("offers the cover picture the clip editor saved", () => {
+    expect(
+      coverPictureSrc({ url: "https://b.s3.amazonaws.com/u/a/clip.mp4?X=1", posterUrl: "https://b.s3.amazonaws.com/u/a/clip-editor-cover.jpg?X=2" }),
+    ).toBe("https://b.s3.amazonaws.com/u/a/clip-editor-cover.jpg?X=2");
+  });
+
+  it("no button when the poster is the video itself (older rows mirror the MP4 key) or missing", () => {
+    expect(coverPictureSrc({ url: "https://b.s3.amazonaws.com/u/a/v.mp4?X=1", posterUrl: "https://b.s3.amazonaws.com/u/a/v.mp4?X=2" })).toBeNull();
+    expect(coverPictureSrc({ url: "https://b.s3.amazonaws.com/u/a/v.mov", posterUrl: "https://b.s3.amazonaws.com/u/other.mp4" })).toBeNull();
+    expect(coverPictureSrc({ url: "https://b.s3.amazonaws.com/u/a/v.mp4", posterUrl: null })).toBeNull();
   });
 });
