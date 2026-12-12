@@ -9,7 +9,7 @@
  * finished MP4 — title card, captions and logo included.
  */
 import type { ClipEditDoc } from "./doc";
-import { outputToSource, sourceToOutput, type RenderPlan } from "./plan";
+import { compileRenderPlan, outputToSource, sourceToOutput, type RenderPlan } from "./plan";
 
 /** Never grab the very last frame: ffmpeg can seek past it and write nothing. */
 const END_GUARD_SEC = 0.05;
@@ -37,4 +37,18 @@ export function coverOutputSec(doc: ClipEditDoc, plan: RenderPlan): number | nul
 /** ffmpeg args that write one JPEG of `input` at `atSec`. */
 export function coverFrameArgs(input: string, atSec: number, output: string): string[] {
   return ["-y", "-ss", atSec.toFixed(3), "-i", input, "-frames:v", "1", "-q:v", "2", output];
+}
+
+/**
+ * "0:02" — where the picked cover plays in the exported clip, for the
+ * hand-in note (clip-cover M2: editors typed "will use the screen grab at
+ * around :02 for the cover" by hand). Null when no cover was picked. Captions
+ * don't move frames, so the plan is compiled without words.
+ */
+export function coverTimecode(doc: ClipEditDoc): string | null {
+  if (!doc.cover) return null;
+  const sec = coverOutputSec(doc, compileRenderPlan(doc, []));
+  if (sec === null) return null;
+  const s = Math.floor(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

@@ -50,6 +50,18 @@ describe("mentionPrefillHtml", () => {
     expect(html).toContain("@A &quot;B&quot; &lt;C&gt;</span>");
     expect(extractMentionUserIds(html)).toEqual([REVIEWER]);
   });
+
+  it("says where the picked cover plays, after your usual words", () => {
+    const html = mentionPrefillHtml({ id: REVIEWER, name: "Re Viewer" }, "Review & publish.", "0:02");
+    expect(html).toContain("</span> Review &amp; publish. Cover: 0:02.&nbsp;</p>");
+    expect(mentionPrefillHtml({ id: REVIEWER, name: "Re Viewer" }, null, "1:05")).toContain("</span> Cover: 1:05.&nbsp;</p>");
+  });
+
+  it("no cover picked → the note is exactly as before", () => {
+    const person = { id: REVIEWER, name: "Re Viewer" };
+    expect(mentionPrefillHtml(person, "Review.", null)).toBe(mentionPrefillHtml(person, "Review."));
+    expect(mentionPrefillHtml(person, null, null)).toBe(mentionPrefillHtml(person));
+  });
 });
 
 describe("isUntouchedPrefill", () => {
